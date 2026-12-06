@@ -89,7 +89,7 @@ if [ "$revision" = auto ]; then
 fi
 # A beta is semver's X.Y.Z-beta.N. In a .deb that is written X.Y.Z~beta.N,
 # since apt sorts "~" below the release. Empty for a release.
-prerelease=beta.1
+prerelease=beta.2
 full="$version${prerelease:+~$prerelease}-$revision"
 plat_version=$(sed -n 's/^set(SNDSTATION_VERSION \([0-9.]*\)).*/\1/p' "$sndstation_dir/CMakeLists.txt")
 [ -n "$plat_version" ] || die "could not read SNDSTATION_VERSION from $sndstation_dir/CMakeLists.txt"
