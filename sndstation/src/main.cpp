@@ -183,6 +183,7 @@ int main(int argc, char** argv) {
 	engine.setSampleRate(out.sampleRate());
 	out.start();
 	app.info().audio = audioLine(out);
+	app.setVolumeStep([&out](int dir) { return out.stepVolume(dir); });
 
 	MidiSink sink(&engine);
 	midi::listen(&sink);
