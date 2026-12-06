@@ -281,7 +281,43 @@ void testMenuHold() {
 
 } // namespace
 
+void testVolumeKeys() {
+	Rig r;
+	std::vector<int> steps;
+	r.app.setVolumeStep([&](int d) {
+		steps.push_back(d);
+		return -3.f;
+	});
+	const Screen all[] = {Screen::Seq, Screen::Step, Screen::Sound, Screen::Patterns, Screen::Project};
+	for (Screen sc : all) {
+		r.app.setScreen(sc);
+		r.settle();
+		const View before = r.view();
+		const size_t n = steps.size();
+		r.tap(pad::VolUp);
+		CHECK(steps.size() == n + 1 && steps.back() == 1);
+		r.tap(pad::VolDown);
+		CHECK(steps.size() == n + 2 && steps.back() == -1);
+		// a repeat or a release is not a press
+		r.app.event({pad::VolUp, true, false, true}, r.st);
+		CHECK(steps.size() == n + 2);
+		r.settle();
+		CHECK(r.app.screen() == sc);
+		CHECK(!r.app.wantsQuit() && !r.app.unsaved());
+		const View& after = r.view();
+		CHECK(after.running == before.running && after.pattern == before.pattern);
+		for (int t = 0; t < kTracks; t++)
+			for (int s = 0; s < kSteps; s++) CHECK(after.step[t][s].on == before.step[t][s].on);
+	}
+	// held Menu does not swallow it, and does not quit
+	r.down(pad::Menu);
+	r.tap(pad::VolUp);
+	r.up(pad::Menu);
+	CHECK(steps.back() == 1 && !r.app.wantsQuit());
+}
+
 int main() {
+	testVolumeKeys();
 	testSeq();
 	testScreens();
 	testStep();

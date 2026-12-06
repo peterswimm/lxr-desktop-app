@@ -15,6 +15,7 @@
 #include <sndstation/sndstation.h>
 
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <string>
 
@@ -61,6 +62,10 @@ public:
 	}
 	AppInfo& info() { return info_; }
 	void toast(const std::string& text);
+	// Vol+ / Vol- (pad::VolUp / VolDown): the app steps the system volume of its AudioOut, which
+	// main owns, so main gives the step in: dir +1 / -1, returns the new dB. Without one the
+	// keys do nothing.
+	void setVolumeStep(std::function<float(int)> step) { volumeStep_ = std::move(step); }
 
 	void setScreen(Screen s) { screen_ = s; }
 	Screen screen() const { return screen_; }
@@ -133,6 +138,7 @@ private:
 	int lastTrig_[kTracks] = {};
 	uint32_t flashAt_[kTracks] = {};
 
+	std::function<float(int)> volumeStep_;
 	std::string toast_;
 	uint32_t toastAt_ = 0;
 	std::string confirm_;     // armed confirmation, by action

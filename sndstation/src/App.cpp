@@ -283,6 +283,11 @@ const Page& App::soundPage() const {
 // ---------------------------------------------------------------- input
 void App::event(const pad::Event& e, const pad::State& st) {
 	using namespace pad;
+	// Vol+ / Vol-: one system-volume step on the press, on every screen, and nothing else
+	if (e.b == VolUp || e.b == VolDown) {
+		if (e.pressed && !e.repeat && volumeStep_) toast("volume " + volume::text(volumeStep_(e.b == VolUp ? 1 : -1)));
+		return;
+	}
 	if (e.b == Menu) {
 		if (!e.repeat) {
 			menuHeld_ = e.pressed;
