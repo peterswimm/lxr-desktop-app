@@ -9,8 +9,8 @@ execute_process(COMMAND ${CMAKE_COMMAND} -E env SDL_VIDEODRIVER=dummy AUDIODEV=n
                         ${TIMEOUT} --preserve-status -s TERM 3 ${APP} --session ${DIR}/session.lxr
                 RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
 if (NOT rc EQUAL 0)
-    message(FATAL_ERROR "lxr-sndstation did not quit cleanly (${rc}):\n${out}\n${err}")
+    message(FATAL_ERROR "lxr did not quit cleanly (${rc}):\n${out}\n${err}")
 endif()
 if (NOT EXISTS ${DIR}/session.lxr OR NOT out MATCHES "lxr: saved ")
-    message(FATAL_ERROR "lxr-sndstation quit without saving its session:\n${out}\n${err}")
+    message(FATAL_ERROR "lxr quit without saving its session:\n${out}\n${err}")
 endif()

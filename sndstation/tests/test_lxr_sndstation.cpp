@@ -231,7 +231,7 @@ void testSave() {
 	CHECK(e.takeSave(text));
 	CHECK(text == e.instrument().saveState());
 
-	const std::string path = (std::filesystem::temp_directory_path() / "lxr-sndstation-test.lxr").string();
+	const std::string path = (std::filesystem::temp_directory_path() / "lxr-test.lxr").string();
 	CHECK(writeSession(path, text));
 	lxr::LxrInstrument back;
 	CHECK(loadSession(path, back));

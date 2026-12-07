@@ -2,12 +2,12 @@
 #
 #   cmake -S sndstation -B sndstation/build -DSNDSTATION_DIR=/path/to/sndstation
 #   cmake --build sndstation/build -j4
-#   ./sndstation/build/lxr-sndstation
+#   ./sndstation/build/lxr
 #
 # The sndstation platform is built from its source tree alongside, as every sndstation
 # app is (its examples/hello). On a handheld, or for one, see README.md.
 cmake_minimum_required(VERSION 3.16)
-project(lxr-sndstation VERSION 0.2.0 LANGUAGES C CXX)
+project(lxr VERSION 0.2.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -53,39 +53,39 @@ target_link_libraries(lxr-app PUBLIC lxr-core sndstation::sndstation)
 target_compile_options(lxr-app PRIVATE -Wall -Wextra)
 target_compile_definitions(lxr-app PRIVATE LXR_SOURCE_FONT_DIR="${LXR_FONT_DIR}")
 
-add_executable(lxr-sndstation src/main.cpp)
-target_link_libraries(lxr-sndstation PRIVATE lxr-app)
-target_compile_options(lxr-sndstation PRIVATE -Wall -Wextra)
+add_executable(lxr src/main.cpp)
+target_link_libraries(lxr PRIVATE lxr-app)
+target_compile_options(lxr PRIVATE -Wall -Wextra)
 
 option(LXR_SNDSTATION_TESTS "Build the tests" ON)
 if (LXR_SNDSTATION_TESTS)
     enable_testing()
     add_executable(test_lxr_sndstation tests/test_lxr_sndstation.cpp)
     target_link_libraries(test_lxr_sndstation PRIVATE lxr-app)
-    add_test(NAME lxr-sndstation-engine COMMAND test_lxr_sndstation)
+    add_test(NAME lxr-engine COMMAND test_lxr_sndstation)
     add_executable(test_lxr_controls tests/test_lxr_controls.cpp)
     target_link_libraries(test_lxr_controls PRIVATE lxr-app)
-    add_test(NAME lxr-sndstation-controls COMMAND test_lxr_controls)
-    add_test(NAME lxr-sndstation-shots
-            COMMAND ${CMAKE_COMMAND} -DAPP=$<TARGET_FILE:lxr-sndstation> -DDIR=${CMAKE_CURRENT_BINARY_DIR}/shots
+    add_test(NAME lxr-controls COMMAND test_lxr_controls)
+    add_test(NAME lxr-shots
+            COMMAND ${CMAKE_COMMAND} -DAPP=$<TARGET_FILE:lxr> -DDIR=${CMAKE_CURRENT_BINARY_DIR}/shots
                     -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/shots.cmake)
     # without Open Sans the app refuses to start, rather than draw in another face
-    add_test(NAME lxr-sndstation-no-fonts
-            COMMAND ${CMAKE_COMMAND} -DAPP=$<TARGET_FILE:lxr-sndstation> -DDIR=${CMAKE_CURRENT_BINARY_DIR}/no-fonts
+    add_test(NAME lxr-no-fonts
+            COMMAND ${CMAKE_COMMAND} -DAPP=$<TARGET_FILE:lxr> -DDIR=${CMAKE_CURRENT_BINARY_DIR}/no-fonts
                     -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/no-fonts.cmake)
     # quitting ends the app with 0 and its session saved, not in std::terminate: on
     # Linux, where the platform's MIDI runs a thread of its own (GNU timeout sends the quit)
     find_program(LXR_TIMEOUT timeout)
     if (CMAKE_SYSTEM_NAME STREQUAL "Linux" AND LXR_TIMEOUT)
-        add_test(NAME lxr-sndstation-quit
-                COMMAND ${CMAKE_COMMAND} -DAPP=$<TARGET_FILE:lxr-sndstation> -DDIR=${CMAKE_CURRENT_BINARY_DIR}/quit
+        add_test(NAME lxr-quit
+                COMMAND ${CMAKE_COMMAND} -DAPP=$<TARGET_FILE:lxr> -DDIR=${CMAKE_CURRENT_BINARY_DIR}/quit
                         -DTIMEOUT=${LXR_TIMEOUT} -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/quit.cmake)
     endif()
 endif()
 
 include(GNUInstallDirs)
-install(TARGETS lxr-sndstation RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(TARGETS lxr RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(FILES lxr.json DESTINATION share/sndstation/apps)
-# beside bin/, where src/Fonts.cpp looks: <bin>/../share/lxr-sndstation/fonts
+# beside bin/, where src/Fonts.cpp looks: <bin>/../share/lxr/fonts
 list(TRANSFORM LXR_FONT_FILES PREPEND ${LXR_FONT_DIR}/ OUTPUT_VARIABLE LXR_FONT_PATHS)
-install(FILES ${LXR_FONT_PATHS} DESTINATION share/lxr-sndstation/fonts)
+install(FILES ${LXR_FONT_PATHS} DESTINATION share/lxr/fonts)

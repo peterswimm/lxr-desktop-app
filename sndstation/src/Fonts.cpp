@@ -23,7 +23,7 @@ std::vector<fs::path> candidates() {
 	if (char* base = SDL_GetBasePath()) {
 		const fs::path bin(base);
 		SDL_free(base);
-		dirs.push_back(bin / ".." / "share" / "lxr-sndstation" / "fonts");
+		dirs.push_back(bin / ".." / "share" / "lxr" / "fonts");
 		dirs.push_back(bin / "fonts");
 	}
 #ifdef LXR_SOURCE_FONT_DIR
