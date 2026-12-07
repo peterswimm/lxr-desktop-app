@@ -3,7 +3,7 @@ file(REMOVE_RECURSE ${DIR})
 file(MAKE_DIRECTORY ${DIR})
 execute_process(COMMAND ${APP} --shots ${DIR} RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
 if (NOT rc EQUAL 0)
-    message(FATAL_ERROR "lxr-sndstation --shots failed (${rc}):\n${out}\n${err}")
+    message(FATAL_ERROR "lxr --shots failed (${rc}):\n${out}\n${err}")
 endif()
 # drawn in Open Sans, every face of it, and in no JetBrains face at any point
 string(TOLOWER "${out}\n${err}" log)

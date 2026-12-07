@@ -2,10 +2,14 @@
 #
 # Build LXR for sndstation and package it as a .deb for a unit:
 #
-#   /usr/bin/lxr-sndstation                 the app
+#   /usr/bin/lxr                            the app
 #   /usr/share/sndstation/apps/lxr.json     its manifest: the launcher lists it
-#   /usr/share/lxr-sndstation/fonts/        its typeface, Open Sans, and the licence
-#   /usr/share/doc/lxr-sndstation/copyright
+#   /usr/share/lxr/fonts/                   its typeface, Open Sans, and the licence
+#   /usr/share/doc/lxr/copyright
+#
+# and a second, empty package, lxr-sndstation_<version>_all.deb: the app's old
+# name, so a unit that has lxr-sndstation moves to lxr on a normal update. It
+# is marked Sndstation-Hide: yes, so SHOP does not list a second LXR.
 #
 #   sndstation/packaging/make-deb.sh --sndstation-dir DIR
 #       --sndstation-dir DIR  the sndstation tree to build against (with its submodules)
@@ -28,13 +32,14 @@
 #   build-essential cmake pkg-config libsdl2-dev libsdl2-ttf-dev libsdl2-image-dev
 #   libasound2-dev
 #
-# Then, on the unit: sudo apt install ./lxr-sndstation_<version>_arm64.deb
+# Then, on the unit: sudo apt install ./lxr_<version>_arm64.deb
 set -euo pipefail
 
 here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)   # sndstation/ in the LXR repo
 cd "$here"
 
-PKG=lxr-sndstation
+PKG=lxr
+OLD=lxr-sndstation   # the name before 0.2.0~beta.3: the transitional package
 sndstation_dir=""
 build_dir=build-deb
 out_dir=dist
@@ -77,7 +82,7 @@ fi
 [ ${#missing[@]} -eq 0 ] || die "missing: ${missing[*]}"
 
 # ── version: the project's, and a revision that moves by itself ──
-version=$(sed -n 's/^project(lxr-sndstation VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+version=$(sed -n 's/^project(lxr VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
 [ -n "$version" ] || die "could not read the version from CMakeLists.txt"
 if [ "$revision" = auto ]; then
     revision=$(cd .. && TZ=UTC git log -1 --format=%cd --date=format-local:%Y%m%d%H%M -- sndstation native 2>/dev/null || true)
@@ -89,8 +94,10 @@ if [ "$revision" = auto ]; then
 fi
 # A beta is semver's X.Y.Z-beta.N. In a .deb that is written X.Y.Z~beta.N,
 # since apt sorts "~" below the release. Empty for a release.
-prerelease=beta.2
+prerelease=beta.3
 full="$version${prerelease:+~$prerelease}-$revision"
+# the old name's versions this package replaces: every one before the rename
+oldfloor="$version${prerelease:+~$prerelease}"
 plat_version=$(sed -n 's/^set(SNDSTATION_VERSION \([0-9.]*\)).*/\1/p' "$sndstation_dir/CMakeLists.txt")
 [ -n "$plat_version" ] || die "could not read SNDSTATION_VERSION from $sndstation_dir/CMakeLists.txt"
 
@@ -120,15 +127,15 @@ License: GPL-3.0-only (/usr/share/common-licenses/GPL-3)
  "LXR" and "Erica Synths" are trademarks of Erica Synths, which the GPL does
  not grant; this package is not made or endorsed by Erica Synths.
 
-Files: usr/share/lxr-sndstation/fonts/*
+Files: usr/share/lxr/fonts/*
 Copyright: 2020 The Open Sans Project Authors
-License: OFL-1.1 (usr/share/lxr-sndstation/fonts/OpenSans-OFL.txt)
+License: OFL-1.1 (usr/share/lxr/fonts/OpenSans-OFL.txt)
 COPYRIGHT
 find "$stage/usr" -type d -exec chmod 0755 {} +
 find "$stage/usr/share" -type f -exec chmod 0644 {} +
 
-app="$stage/usr/bin/lxr-sndstation"
-[ -x "$app" ] || die "the install put no /usr/bin/lxr-sndstation in the stage"
+app="$stage/usr/bin/lxr"
+[ -x "$app" ] || die "the install put no /usr/bin/lxr in the stage"
 
 # ── architecture and dependencies, read off the binary ──
 machine=$(readelf -h "$app" | sed -n 's/^ *Machine: *//p')
@@ -163,6 +170,9 @@ Depends: $depends
 Maintainer: $maintainer
 Installed-Size: $size
 Sndstation-Kind: app
+Replaces: $OLD (<< $oldfloor)
+Breaks: $OLD (<< $oldfloor)
+Provides: $OLD (= $full)
 Description: LXR drum machine for sndstation handhelds
  The LXR V2 drum machine's sound engine and sequencer, ported from its
  firmware: seven drum voices and an FX bus, 16 patterns of up to 64 steps
@@ -179,14 +189,14 @@ dpkg-deb --build --root-owner-group "$stage" "$deb" >/dev/null
 # What it holds, asserted: what makes it work, nothing outside its own places,
 # and no JetBrains face anywhere.
 contents=$(dpkg-deb -c "$deb" | awk '{print $NF}')
-for want in ./usr/bin/lxr-sndstation ./usr/share/sndstation/apps/lxr.json \
-            ./usr/share/lxr-sndstation/fonts/OpenSans-Regular.ttf \
-            ./usr/share/lxr-sndstation/fonts/OpenSans-Bold.ttf \
-            ./usr/share/lxr-sndstation/fonts/OpenSans-OFL.txt \
+for want in ./usr/bin/lxr ./usr/share/sndstation/apps/lxr.json \
+            ./usr/share/lxr/fonts/OpenSans-Regular.ttf \
+            ./usr/share/lxr/fonts/OpenSans-Bold.ttf \
+            ./usr/share/lxr/fonts/OpenSans-OFL.txt \
             "./usr/share/doc/$PKG/copyright"; do
     printf '%s\n' "$contents" | grep -qx "$want" || die "$deb has no $want"
 done
-if printf '%s\n' "$contents" | grep -vE '^\./(usr/(bin/(lxr-sndstation)?|share/(sndstation/(apps/(lxr\.json)?)?|lxr-sndstation/(fonts/.*)?|doc/(lxr-sndstation/(copyright)?)?)?)?)?$'; then
+if printf '%s\n' "$contents" | grep -vE '^\./(usr/(bin/(lxr)?|share/(sndstation/(apps/(lxr\.json)?)?|lxr/(fonts/.*)?|doc/(lxr/(copyright)?)?)?)?)?$'; then
     die "$deb holds something outside its own places (above)"
 fi
 if printf '%s\n' "$contents" | grep -qi jetbrains; then die "$deb names a JetBrains face"; fi
@@ -195,12 +205,55 @@ dpkg-deb -c "$deb" | awk '$NF == "./" && $1 != "drwxr-xr-x" {exit 1}' || die "th
 # from a file or list it as an app from a vendor's source.
 [ "$(dpkg-deb -f "$deb" Sndstation-Kind)" = app ] || die "$deb has no Sndstation-Kind: app"
 
+# ── the transitional package: the old name, empty, depending on the new ──
+# A unit that has lxr-sndstation gets this one as its update, and with it lxr,
+# which Replaces and Breaks the old files. It carries no Sndstation-Kind and
+# says Sndstation-Hide: yes, so SHOP neither lists nor counts it: LXR stays one
+# row, the app's.
+tstage=$(mktemp -d)
+trap 'rm -rf "$stage" "$tstage"' EXIT
+chmod 0755 "$tstage"
+install -d -m 0755 "$tstage/DEBIAN" "$tstage/usr" "$tstage/usr/share" "$tstage/usr/share/doc" "$tstage/usr/share/doc/$OLD"
+cat > "$tstage/usr/share/doc/$OLD/copyright" <<'COPYRIGHT'
+Transitional package: LXR for sndstation is now the package "lxr". This one
+holds no files of its own and can be removed once lxr is installed.
+
+Files: *
+License: GPL-3.0-only (/usr/share/common-licenses/GPL-3)
+COPYRIGHT
+chmod 0644 "$tstage/usr/share/doc/$OLD/copyright"
+cat > "$tstage/DEBIAN/control" <<CONTROL
+Package: $OLD
+Version: $full
+Section: oldlibs
+Priority: optional
+Architecture: all
+Depends: $PKG (>= $full)
+Maintainer: $maintainer
+Installed-Size: 1
+Sndstation-Hide: yes
+Description: transitional package: LXR is now lxr
+ This is the app's old name. It depends on lxr, which replaces it, and
+ can be removed once lxr is installed.
+CONTROL
+tdeb="$out_dir/${OLD}_${full}_all.deb"
+dpkg-deb --build --root-owner-group "$tstage" "$tdeb" >/dev/null
+tcontents=$(dpkg-deb -c "$tdeb" | awk '{print $NF}')
+if printf '%s\n' "$tcontents" | grep -vE "^\./(usr/(share/(doc/($OLD/(copyright)?)?)?)?)?$"; then
+    die "$tdeb holds something besides its copyright (above)"
+fi
+[ -z "$(dpkg-deb -f "$tdeb" Sndstation-Kind)" ] || die "$tdeb has a Sndstation-Kind: SHOP would list a second LXR"
+[ "$(dpkg-deb -f "$tdeb" Sndstation-Hide)" = yes ] || die "$tdeb is not Sndstation-Hide: yes"
+if dpkg-deb -c "$deb" | grep -q "$OLD"; then die "$deb has a path with the old name"; fi
+
 echo
 echo "$deb"
 note "version      $full"
 note "architecture $arch ($machine)"
 note "depends      $depends"
 note "installed    $size KiB"
+note "transitional $tdeb"
 note "glibc        $(readelf -V "$app" | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1) at most"
 echo
 echo "  on the unit: sudo apt install ./$(basename "$deb")"
+echo "  (a unit with $OLD: sudo apt install ./$(basename "$tdeb") ./$(basename "$deb"), or just update)"

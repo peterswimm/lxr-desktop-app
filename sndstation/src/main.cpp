@@ -1,13 +1,13 @@
 // LXR on sndstation: the LXR V2 drum machine's sound engine and sequencer (the same
 // port as the CLAP/VST3 plugins, native/core) as a handheld app.
 //
-//   lxr-sndstation                 run it (in a sndstation session, the launcher
+//   lxr                 run it (in a sndstation session, the launcher
 //                                  starts it, and it returns there on quit)
-//   lxr-sndstation --session FILE  play and save FILE instead of ~/.config/lxr/session.lxr
-//   lxr-sndstation --new           start from the init kit and the demo pattern
-//   lxr-sndstation --res WxH       force the window size (development)
-//   lxr-sndstation --shots DIR     headless: draw every screen to DIR/lxr-<screen>.bmp, exit
-//   lxr-sndstation --rt-...        the audio thread's scheduling (sndstation docs/rt-bench.md)
+//   lxr --session FILE  play and save FILE instead of ~/.config/lxr/session.lxr
+//   lxr --new           start from the init kit and the demo pattern
+//   lxr --res WxH       force the window size (development)
+//   lxr --shots DIR     headless: draw every screen to DIR/lxr-<screen>.bmp, exit
+//   lxr --rt-...        the audio thread's scheduling (sndstation docs/rt-bench.md)
 #include <sndstation/midi.h>
 #include <sndstation/sndstation.h>
 

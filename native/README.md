@@ -174,20 +174,26 @@ from its buttons, sounding through its audio output and taking notes from any MI
 cmake -S sndstation -B sndstation/build -DSNDSTATION_DIR=/path/to/sndstation
 cmake --build sndstation/build --parallel
 ctest --test-dir sndstation/build
-./sndstation/build/lxr-sndstation
+./sndstation/build/lxr
 ```
 
 `SNDSTATION_DIR` is a sndstation checkout with its submodules; the platform is built
 from it alongside, as every sndstation app is. It builds on Linux (the handhelds, arm64)
-and on macOS for development. `cmake --install` puts `bin/lxr-sndstation`, its launcher
-entry `share/sndstation/apps/lxr.json` and its typeface in `share/lxr-sndstation/fonts/`.
+and on macOS for development. `cmake --install` puts `bin/lxr`, its launcher
+entry `share/sndstation/apps/lxr.json` and its typeface in `share/lxr/fonts/`.
 
 For a handheld, package it: `sndstation/packaging/make-deb.sh --sndstation-dir
-/path/to/sndstation` builds, tests and writes `sndstation/dist/lxr-sndstation_<version>_arm64.deb`.
+/path/to/sndstation` builds, tests and writes `sndstation/dist/lxr_<version>_arm64.deb`.
 Run it where sndstation's own releases are built, arm64 Ubuntu 22.04, and the package
 installs on Ubuntu 22.04 and later and Debian bookworm and later, the handhelds' trixie
 included. It needs sndstation 0.15.1 or later on the handheld. Copy it there and install
-it with `sudo apt install ./lxr-sndstation_*_arm64.deb`.
+it with `sudo apt install ./lxr_*_arm64.deb`.
+
+Up to 0.2.0~beta.2 the package and binary were called `lxr-sndstation`. From 0.2.0~beta.3 they
+are `lxr` (`/usr/bin/lxr`, `/usr/share/lxr/`); the same run of `make-deb.sh` also writes an empty
+`lxr-sndstation_<version>_all.deb`, a transitional package (hidden from the launcher's package
+lists) that makes a unit with the old name take `lxr` on its next update. The settings and
+sessions were already in `~/.config/lxr/`, so nothing moves.
 
 | Screen | |
 |---|---|
@@ -225,7 +231,7 @@ cannot open those files rather than draw in another face.
 
 The tests drive the app without a screen or a device: the engine bridge (commands, the
 view, saving, a session's round trip, every sound parameter on a page), the buttons
-through to the instrument, every screen drawn headless (`lxr-sndstation --shots DIR`),
+through to the instrument, every screen drawn headless (`lxr --shots DIR`),
 and the refusal to start without Open Sans.
 
 ## License

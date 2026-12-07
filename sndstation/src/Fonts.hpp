@@ -14,7 +14,7 @@ namespace lxrapp {
 //
 // Where it looks, in order:
 //   $LXR_FONT_DIR                           when set, the only place looked
-//   <bin>/../share/lxr-sndstation/fonts     installed
+//   <bin>/../share/lxr/fonts     installed
 //   <bin>/fonts                             a folder beside the binary
 //   the source tree's fonts/                a build tree, run in place
 bool useOpenSans(std::string* dir, std::string* why);
