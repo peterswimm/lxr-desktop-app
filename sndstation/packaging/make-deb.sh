@@ -5,7 +5,13 @@
 #   /usr/bin/lxr                            the app
 #   /usr/share/sndstation/apps/lxr.json     its manifest: the launcher lists it
 #   /usr/share/lxr/fonts/                   its typeface, Open Sans, and the licence
+#   /usr/lib/clap/lxr.clap                  the CLAP plugin, built from native/
 #   /usr/share/doc/lxr/copyright
+#
+# One package, one LXR: the launcher lists the app under APPS and its plugin
+# scan finds the plugin, for CLAP hosts. The plugin is built with CLAP alone
+# (no VST3); configuring native/ downloads clap-wrapper unless
+# CLAP_WRAPPER_ROOT names a checkout.
 #
 # and a second, empty package, lxr-sndstation_<version>_all.deb: the app's old
 # name, so a unit that has lxr-sndstation moves to lxr on a normal update. It
@@ -49,7 +55,7 @@ revision=1
 needs=0.15.1
 tests=1
 quiet=0
-maintainer="LXR port contributors"
+maintainer="LXR port contributors and Toilville <mayor@toilville.com>"
 
 die() { printf 'make-deb: %s\n' "$*" >&2; exit 1; }
 step() { printf '\n== %s\n' "$*"; }
@@ -94,7 +100,7 @@ if [ "$revision" = auto ]; then
 fi
 # A beta is semver's X.Y.Z-beta.N. In a .deb that is written X.Y.Z~beta.N,
 # since apt sorts "~" below the release. Empty for a release.
-prerelease=beta.3
+prerelease=beta.4
 full="$version${prerelease:+~$prerelease}-$revision"
 # the old name's versions this package replaces: every one before the rename
 oldfloor="$version${prerelease:+~$prerelease}"
@@ -108,19 +114,32 @@ step "building $PKG $full against sndstation $plat_version (for $needs and later
 run cmake -S . -B "$build_dir" -DCMAKE_BUILD_TYPE=Release -DSNDSTATION_DIR="$sndstation_dir" \
     -DLXR_SNDSTATION_TESTS="$([ "$tests" = 1 ] && echo ON || echo OFF)"
 run cmake --build "$build_dir" -j"$jobs"
+step "building the CLAP plugin in $build_dir/clap/"
+run cmake -S ../native -B "$build_dir/clap" -DCMAKE_BUILD_TYPE=Release -DLXR_PLUGIN_FORMATS=CLAP \
+    ${CLAP_WRAPPER_ROOT:+-DCLAP_WRAPPER_ROOT="$CLAP_WRAPPER_ROOT"} \
+    -DLXR_TESTS="$([ "$tests" = 1 ] && echo ON || echo OFF)"
+run cmake --build "$build_dir/clap" -j"$jobs" --target lxr_clap $([ "$tests" = 1 ] && echo lxr_clap_test)
 if [ "$tests" = 1 ]; then
     step "testing"
     ctest --test-dir "$build_dir" --output-on-failure
+    ctest --test-dir "$build_dir/clap" --output-on-failure
 fi
 
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
 chmod 0755 "$stage"   # the archive's root is the unit's /
 DESTDIR="$stage" run cmake --install "$build_dir" --prefix /usr --strip
+# clap-wrapper builds the plugin into plugins/ and installs nothing: placed by hand,
+# in lib/clap, as the CLAP spec names it.
+plugin="$stage/usr/lib/clap/lxr.clap"
+[ -f "$build_dir/clap/plugins/LXR.clap" ] || die "the plugin build made no plugins/LXR.clap"
+install -d -m 0755 "$stage/usr/lib/clap"
+install -m 0644 "$build_dir/clap/plugins/LXR.clap" "$plugin"
+strip --strip-unneeded "$plugin"
 install -d -m 0755 "$stage/DEBIAN" "$stage/usr/share/doc/$PKG"
 cat > "$stage/usr/share/doc/$PKG/copyright" <<'COPYRIGHT'
 LXR for sndstation: the LXR V2 drum machine's sound engine and sequencer as an
-app for sndstation handhelds.
+app for sndstation handhelds and as a CLAP plugin.
 
 Files: *
 License: GPL-3.0-only (/usr/share/common-licenses/GPL-3)
@@ -130,6 +149,18 @@ License: GPL-3.0-only (/usr/share/common-licenses/GPL-3)
 Files: usr/share/lxr/fonts/*
 Copyright: 2020 The Open Sans Project Authors
 License: OFL-1.1 (usr/share/lxr/fonts/OpenSans-OFL.txt)
+
+Files: usr/lib/clap/lxr.clap, the parts from clap-wrapper (free-audio/clap-wrapper)
+Copyright: 2022 defiantnerd and the clap-wrapper contributors
+License: MIT
+
+Files: usr/lib/clap/lxr.clap, the parts from fmt (fmtlib/fmt, in clap-wrapper)
+Copyright: 2012 Victor Zverovich and the fmt contributors
+License: MIT
+
+Files: usr/lib/clap/lxr.clap, the CLAP headers (free-audio/clap)
+Copyright: 2021 Alexandre Bique
+License: MIT
 COPYRIGHT
 find "$stage/usr" -type d -exec chmod 0755 {} +
 find "$stage/usr/share" -type f -exec chmod 0644 {} +
@@ -149,7 +180,7 @@ host_arch=$(dpkg --print-architecture)
 sd=$(mktemp -d)
 mkdir -p "$sd/debian"
 printf 'Source: x\nPackage: x\nArchitecture: any\n' > "$sd/debian/control"
-libs=$(cd "$sd" && dpkg-shlibdeps -O "$app" | sed -n 's/^shlibs:Depends=//p')
+libs=$(cd "$sd" && dpkg-shlibdeps -O "$app" "$plugin" | sed -n 's/^shlibs:Depends=//p')
 rm -rf "$sd"
 [ -n "$libs" ] || die "dpkg-shlibdeps found no dependencies for $app"
 # The platform: the launcher that lists it and the session that brings the
@@ -170,6 +201,7 @@ Depends: $depends
 Maintainer: $maintainer
 Installed-Size: $size
 Sndstation-Kind: app
+Sndstation-Name: LXR
 Replaces: $OLD (<< $oldfloor)
 Breaks: $OLD (<< $oldfloor)
 Provides: $OLD (= $full)
@@ -178,6 +210,12 @@ Description: LXR drum machine for sndstation handhelds
  firmware: seven drum voices and an FX bus, 16 patterns of up to 64 steps
  with parameter locks, Euclid and shuffle, played from the handheld's buttons
  and from MIDI. Listed in the sndstation launcher.
+ .
+ The same engine as a CLAP plugin, /usr/lib/clap/lxr.clap, for any CLAP host
+ on the unit.
+ .
+ Based on the LXR firmware by Erica Synths (Eduards, Janis Zaharans),
+ ported to sndstation by Toilville. Not official Erica Synths software.
 CONTROL
 
 # ── the package ──
@@ -189,14 +227,14 @@ dpkg-deb --build --root-owner-group "$stage" "$deb" >/dev/null
 # What it holds, asserted: what makes it work, nothing outside its own places,
 # and no JetBrains face anywhere.
 contents=$(dpkg-deb -c "$deb" | awk '{print $NF}')
-for want in ./usr/bin/lxr ./usr/share/sndstation/apps/lxr.json \
+for want in ./usr/bin/lxr ./usr/share/sndstation/apps/lxr.json ./usr/lib/clap/lxr.clap \
             ./usr/share/lxr/fonts/OpenSans-Regular.ttf \
             ./usr/share/lxr/fonts/OpenSans-Bold.ttf \
             ./usr/share/lxr/fonts/OpenSans-OFL.txt \
             "./usr/share/doc/$PKG/copyright"; do
     printf '%s\n' "$contents" | grep -qx "$want" || die "$deb has no $want"
 done
-if printf '%s\n' "$contents" | grep -vE '^\./(usr/(bin/(lxr)?|share/(sndstation/(apps/(lxr\.json)?)?|lxr/(fonts/.*)?|doc/(lxr/(copyright)?)?)?)?)?$'; then
+if printf '%s\n' "$contents" | grep -vE '^\./(usr/(bin/(lxr)?|lib/(clap/(lxr\.clap)?)?|share/(sndstation/(apps/(lxr\.json)?)?|lxr/(fonts/.*)?|doc/(lxr/(copyright)?)?)?)?)?$'; then
     die "$deb holds something outside its own places (above)"
 fi
 if printf '%s\n' "$contents" | grep -qi jetbrains; then die "$deb names a JetBrains face"; fi
