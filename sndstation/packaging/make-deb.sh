@@ -40,6 +40,11 @@
 #   build-essential cmake pkg-config libsdl2-dev libsdl2-ttf-dev libsdl2-image-dev
 #   libasound2-dev
 #
+# and cmake 3.27 or newer: the plugin's clap-wrapper asks for it, and 22.04's
+# cmake is 3.22. pip has one: `python3 -m pip install 'cmake>=3.27'`, ahead of
+# /usr/bin on PATH (.github/workflows/native-plugins.yml takes it from the
+# distribution's backports instead).
+#
 # Then, on the unit: sudo apt install ./toilville-sndstation-lxr_<version>_arm64.deb
 set -euo pipefail
 
