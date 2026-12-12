@@ -24,11 +24,11 @@
 #       --build-dir DIR       where to build (default: sndstation/build-deb)
 #       --out DIR             where the .deb goes (default: sndstation/dist)
 #       --revision R          the package revision: rebuilds of one version
-#                             (default: 1). "auto" is when sndstation/ or
+#                             (default: 2). "auto" is when sndstation/ or
 #                             native/ last changed, UTC YYYYMMDDHHMM, +local
 #                             when uncommitted, for builds between versions
 #       --needs-sndstation V  the oldest sndstation release it depends on
-#                             (default: 0.21.0)
+#                             (default: 0.19.1)
 #       --no-tests            skip the tests
 #       --quiet               no build output
 #
@@ -52,10 +52,11 @@ OLD_NAME=lxr         # the name up to 0.2.0~beta.3: a transitional package
 sndstation_dir=""
 build_dir=build-deb
 out_dir=dist
-revision=1
-# the sndstation release it is built and checked against: 0.21.0, the SDK it
-# links; the package depends on that release or a later one
-needs=0.21.0
+# -1 is published and a version is never replaced: this is -2
+revision=2
+# the oldest sndstation released to units (the platform archive's newest,
+# 2026-12-12), 0.19.1; built against SDK 0.21.0, which is linked in statically
+needs=0.19.1
 tests=1
 quiet=0
 maintainer="LXR port contributors and Toilville <mayor@toilville.com>"
