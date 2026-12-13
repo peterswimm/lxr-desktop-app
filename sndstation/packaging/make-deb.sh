@@ -6,27 +6,29 @@
 #   /usr/share/sndstation/apps/lxr.json     its manifest: the launcher lists it
 #   /usr/share/lxr/fonts/                   its typeface, Open Sans, and the licence
 #   /usr/lib/clap/lxr.clap                  the CLAP plugin, built from native/
-#   /usr/share/doc/lxr/copyright
+#   /usr/share/doc/toilville-sndstation-lxr/copyright
 #
-# One package, one LXR: the launcher lists the app under APPS and its plugin
-# scan finds the plugin, for CLAP hosts. The plugin is built with CLAP alone
+# One package, one LXR, toilville-sndstation-lxr (the publisher and sndstation in
+# every package name; the program and its paths stay lxr): the launcher lists the
+# app under APPS and its plugin scan finds the plugin, for CLAP hosts. The plugin is built with CLAP alone
 # (no VST3); configuring native/ downloads clap-wrapper unless
 # CLAP_WRAPPER_ROOT names a checkout.
 #
-# and a second, empty package, lxr-sndstation_<version>_all.deb: the app's old
-# name, so a unit that has lxr-sndstation moves to lxr on a normal update. It
-# is marked Sndstation-Hide: yes, so SHOP does not list a second LXR.
+# and two empty, transitional packages, lxr_<version>_all.deb and
+# lxr-sndstation_<version>_all.deb: the app's old names, so a unit that has
+# either moves to toilville-sndstation-lxr on a normal update. They are marked
+# Sndstation-Hide: yes, so SHOP does not list a second LXR.
 #
 #   sndstation/packaging/make-deb.sh --sndstation-dir DIR
 #       --sndstation-dir DIR  the sndstation tree to build against (with its submodules)
 #       --build-dir DIR       where to build (default: sndstation/build-deb)
 #       --out DIR             where the .deb goes (default: sndstation/dist)
 #       --revision R          the package revision: rebuilds of one version
-#                             (default: 1). "auto" is when sndstation/ or
+#                             (default: 2). "auto" is when sndstation/ or
 #                             native/ last changed, UTC YYYYMMDDHHMM, +local
 #                             when uncommitted, for builds between versions
 #       --needs-sndstation V  the oldest sndstation release it depends on
-#                             (default: 0.15.1)
+#                             (default: 0.19.1)
 #       --no-tests            skip the tests
 #       --quiet               no build output
 #
@@ -38,21 +40,28 @@
 #   build-essential cmake pkg-config libsdl2-dev libsdl2-ttf-dev libsdl2-image-dev
 #   libasound2-dev
 #
-# Then, on the unit: sudo apt install ./lxr_<version>_arm64.deb
+# and cmake 3.27 or newer: the plugin's clap-wrapper asks for it, and 22.04's
+# cmake is 3.22. pip has one: `python3 -m pip install 'cmake>=3.27'`, ahead of
+# /usr/bin on PATH (.github/workflows/native-plugins.yml takes it from the
+# distribution's backports instead).
+#
+# Then, on the unit: sudo apt install ./toilville-sndstation-lxr_<version>_arm64.deb
 set -euo pipefail
 
 here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)   # sndstation/ in the LXR repo
 cd "$here"
 
-PKG=lxr
-OLD=lxr-sndstation   # the name before 0.2.0~beta.3: the transitional package
+PKG=toilville-sndstation-lxr
+OLD=lxr-sndstation   # the name before 0.2.0~beta.3: a transitional package
+OLD_NAME=lxr         # the name up to 0.2.0~beta.3: a transitional package
 sndstation_dir=""
 build_dir=build-deb
 out_dir=dist
-revision=1
-# the oldest platform it is checked against: 0.15.1, the release on the units
-# (2026-11-22), whose config/ differs from 0.16.0's in comments only
-needs=0.15.1
+# -1 is published and a version is never replaced: this is -2
+revision=2
+# the oldest sndstation released to units (the platform archive's newest,
+# 2026-12-12), 0.19.1; built against SDK 0.21.0, which is linked in statically
+needs=0.19.1
 tests=1
 quiet=0
 maintainer="LXR port contributors and Toilville <mayor@toilville.com>"
@@ -202,9 +211,9 @@ Maintainer: $maintainer
 Installed-Size: $size
 Sndstation-Kind: app
 Sndstation-Name: LXR
-Replaces: $OLD (<< $oldfloor)
-Breaks: $OLD (<< $oldfloor)
-Provides: $OLD (= $full)
+Replaces: $OLD_NAME (<< $full), $OLD (<< $oldfloor)
+Breaks: $OLD_NAME (<< $full), $OLD (<< $oldfloor)
+Provides: $OLD_NAME (= $full), $OLD (= $full)
 Description: LXR drum machine for sndstation handhelds
  The LXR V2 drum machine's sound engine and sequencer, ported from its
  firmware: seven drum voices and an FX bus, 16 patterns of up to 64 steps
@@ -234,7 +243,7 @@ for want in ./usr/bin/lxr ./usr/share/sndstation/apps/lxr.json ./usr/lib/clap/lx
             "./usr/share/doc/$PKG/copyright"; do
     printf '%s\n' "$contents" | grep -qx "$want" || die "$deb has no $want"
 done
-if printf '%s\n' "$contents" | grep -vE '^\./(usr/(bin/(lxr)?|lib/(clap/(lxr\.clap)?)?|share/(sndstation/(apps/(lxr\.json)?)?|lxr/(fonts/.*)?|doc/(lxr/(copyright)?)?)?)?)?$'; then
+if printf '%s\n' "$contents" | grep -vE '^\./(usr/(bin/(lxr)?|lib/(clap/(lxr\.clap)?)?|share/(sndstation/(apps/(lxr\.json)?)?|lxr/(fonts/.*)?|doc/(toilville-sndstation-lxr/(copyright)?)?)?)?)?$'; then
     die "$deb holds something outside its own places (above)"
 fi
 if printf '%s\n' "$contents" | grep -qi jetbrains; then die "$deb names a JetBrains face"; fi
@@ -243,45 +252,56 @@ dpkg-deb -c "$deb" | awk '$NF == "./" && $1 != "drwxr-xr-x" {exit 1}' || die "th
 # from a file or list it as an app from a vendor's source.
 [ "$(dpkg-deb -f "$deb" Sndstation-Kind)" = app ] || die "$deb has no Sndstation-Kind: app"
 
-# ── the transitional package: the old name, empty, depending on the new ──
-# A unit that has lxr-sndstation gets this one as its update, and with it lxr,
-# which Replaces and Breaks the old files. It carries no Sndstation-Kind and
-# says Sndstation-Hide: yes, so SHOP neither lists nor counts it: LXR stays one
-# row, the app's.
-tstage=$(mktemp -d)
-trap 'rm -rf "$stage" "$tstage"' EXIT
-chmod 0755 "$tstage"
-install -d -m 0755 "$tstage/DEBIAN" "$tstage/usr" "$tstage/usr/share" "$tstage/usr/share/doc" "$tstage/usr/share/doc/$OLD"
-cat > "$tstage/usr/share/doc/$OLD/copyright" <<'COPYRIGHT'
-Transitional package: LXR for sndstation is now the package "lxr". This one
-holds no files of its own and can be removed once lxr is installed.
+# ── the transitional packages: an old name, empty, depending on the new ──
+# A unit that has lxr or lxr-sndstation gets one of these as its update, and with
+# it toilville-sndstation-lxr, which Replaces and Breaks the old files. They carry
+# no Sndstation-Kind and say Sndstation-Hide: yes, so SHOP neither lists nor counts
+# them: LXR stays one row, the app's.
+# transitional NAME LONG: builds NAME_<full>_all.deb into $out_dir, path in $tdeb.
+tstages=()
+trap 'rm -rf "$stage" "${tstages[@]}"' EXIT
+transitional() {
+    local old=$1 long=$2 tstage tcontents
+    tstage=$(mktemp -d)
+    tstages+=("$tstage")
+    chmod 0755 "$tstage"
+    install -d -m 0755 "$tstage/DEBIAN" "$tstage/usr" "$tstage/usr/share" "$tstage/usr/share/doc" "$tstage/usr/share/doc/$old"
+    cat > "$tstage/usr/share/doc/$old/copyright" <<COPYRIGHT
+Transitional package: LXR for sndstation is now the package "$PKG". This one
+holds no files of its own and can be removed once $PKG is installed.
 
 Files: *
 License: GPL-3.0-only (/usr/share/common-licenses/GPL-3)
 COPYRIGHT
-chmod 0644 "$tstage/usr/share/doc/$OLD/copyright"
-cat > "$tstage/DEBIAN/control" <<CONTROL
-Package: $OLD
+    chmod 0644 "$tstage/usr/share/doc/$old/copyright"
+    cat > "$tstage/DEBIAN/control" <<CONTROL
+Package: $old
 Version: $full
 Section: oldlibs
 Priority: optional
 Architecture: all
 Depends: $PKG (>= $full)
 Maintainer: $maintainer
-Installed-Size: 1
+Installed-Size: $(du -sk "$tstage/usr" | cut -f1)
 Sndstation-Hide: yes
-Description: transitional package: LXR is now lxr
- This is the app's old name. It depends on lxr, which replaces it, and
- can be removed once lxr is installed.
+Description: transitional package: LXR is now $PKG
+$(printf '%s\n' "$long" | sed 's/^/ /')
+ This empty package takes a unit with the old name to $PKG on an update,
+ and can be removed afterwards.
 CONTROL
-tdeb="$out_dir/${OLD}_${full}_all.deb"
-dpkg-deb --build --root-owner-group "$tstage" "$tdeb" >/dev/null
-tcontents=$(dpkg-deb -c "$tdeb" | awk '{print $NF}')
-if printf '%s\n' "$tcontents" | grep -vE "^\./(usr/(share/(doc/($OLD/(copyright)?)?)?)?)?$"; then
-    die "$tdeb holds something besides its copyright (above)"
-fi
-[ -z "$(dpkg-deb -f "$tdeb" Sndstation-Kind)" ] || die "$tdeb has a Sndstation-Kind: SHOP would list a second LXR"
-[ "$(dpkg-deb -f "$tdeb" Sndstation-Hide)" = yes ] || die "$tdeb is not Sndstation-Hide: yes"
+    tdeb="$out_dir/${old}_${full}_all.deb"
+    dpkg-deb --build --root-owner-group "$tstage" "$tdeb" >/dev/null
+    tcontents=$(dpkg-deb -c "$tdeb" | awk '{print $NF}')
+    if printf '%s\n' "$tcontents" | grep -vE "^\./(usr/(share/(doc/($old/(copyright)?)?)?)?)?$"; then
+        die "$tdeb holds something besides its copyright (above)"
+    fi
+    [ -z "$(dpkg-deb -f "$tdeb" Sndstation-Kind)" ] || die "$tdeb has a Sndstation-Kind: SHOP would list a second LXR"
+    [ "$(dpkg-deb -f "$tdeb" Sndstation-Hide)" = yes ] || die "$tdeb is not Sndstation-Hide: yes"
+}
+step "packaging the transitional $OLD_NAME and $OLD"
+transitional "$OLD" "The app's package was called lxr-sndstation up to 0.2.0~beta.2; it is now $PKG."
+odeb=$tdeb
+transitional "$OLD_NAME" "The app's package was called lxr up to 0.2.0~beta.3; it is now $PKG."
 if dpkg-deb -c "$deb" | grep -q "$OLD"; then die "$deb has a path with the old name"; fi
 
 echo
@@ -290,8 +310,10 @@ note "version      $full"
 note "architecture $arch ($machine)"
 note "depends      $depends"
 note "installed    $size KiB"
+note "transitional $odeb"
 note "transitional $tdeb"
 note "glibc        $(readelf -V "$app" | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1) at most"
 echo
 echo "  on the unit: sudo apt install ./$(basename "$deb")"
-echo "  (a unit with $OLD: sudo apt install ./$(basename "$tdeb") ./$(basename "$deb"), or just update)"
+echo "  (a unit with $OLD_NAME: sudo apt install ./$(basename "$tdeb") ./$(basename "$deb"), or just update)"
+echo "  (a unit with $OLD: sudo apt install ./$(basename "$odeb") ./$(basename "$deb"), or just update)"
