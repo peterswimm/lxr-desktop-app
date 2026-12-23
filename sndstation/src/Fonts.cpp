@@ -13,8 +13,9 @@ namespace lxrapp {
 
 namespace {
 
-constexpr const char* kRegular = "OpenSans-Regular.ttf";
-constexpr const char* kBold = "OpenSans-Bold.ttf";
+constexpr const char* kRegular = "AtkinsonHyperlegibleNext-Regular.ttf";
+constexpr const char* kBold = "AtkinsonHyperlegibleNext-ExtraBold.ttf";
+constexpr const char* kMono = "AtkinsonHyperlegibleMono-Regular.ttf";
 
 std::vector<fs::path> candidates() {
 	const char* env = SDL_getenv("LXR_FONT_DIR");
@@ -32,10 +33,10 @@ std::vector<fs::path> candidates() {
 	return dirs;
 }
 
-// both files are there and SDL_ttf opens them, as the SDK will
+// all three files are there and SDL_ttf opens them, as the SDK will
 bool opens(const fs::path& dir, std::string* why) {
 	std::error_code ec;
-	for (const char* f : {kRegular, kBold}) {
+	for (const char* f : {kRegular, kBold, kMono}) {
 		if (!fs::is_regular_file(dir / f, ec)) {
 			*why = (dir / f).string() + " is not there";
 			return false;
@@ -46,7 +47,7 @@ bool opens(const fs::path& dir, std::string* why) {
 		return false;
 	}
 	bool ok = true;
-	for (const char* f : {kRegular, kBold}) {
+	for (const char* f : {kRegular, kBold, kMono}) {
 		TTF_Font* font = TTF_OpenFont((dir / f).string().c_str(), 12);
 		if (!font) {
 			*why = (dir / f).string() + " will not open: " + TTF_GetError();
@@ -61,7 +62,7 @@ bool opens(const fs::path& dir, std::string* why) {
 
 } // namespace
 
-bool useOpenSans(std::string* dir, std::string* why) {
+bool useFuxFonts(std::string* dir, std::string* why) {
 	std::string tried;
 	for (const fs::path& c : candidates()) {
 		std::error_code ec;
@@ -75,12 +76,12 @@ bool useOpenSans(std::string* dir, std::string* why) {
 		sndstation::Style s = sndstation::style();
 		s.font.sans = (d / kRegular).string();
 		s.font.bold = (d / kBold).string();
-		s.font.mono = s.font.sans;   // values in the same face
+		s.font.mono = (d / kMono).string();
 		sndstation::setStyle(s);
 		if (dir) *dir = d.string();
 		return true;
 	}
-	if (why) *why = "no Open Sans (" + std::string(kRegular) + ", " + kBold + "); the app draws in nothing else:" + tried;
+	if (why) *why = "no Fux Capacity faces (" + std::string(kRegular) + ", " + kBold + ", " + kMono + "); the app draws in nothing else:" + tried;
 	return false;
 }
 

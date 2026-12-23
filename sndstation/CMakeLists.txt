@@ -31,19 +31,23 @@ add_library(lxr-core STATIC ${LXR_NATIVE}/core/LxrInstrument.cpp)
 target_include_directories(lxr-core PUBLIC ${LXR_NATIVE}/core ${LXR_NATIVE}/generated)
 target_compile_options(lxr-core PUBLIC -ffp-contract=off -fno-fast-math)
 
-# The typeface: Open Sans, Regular and Bold, unmodified static TrueType files with their
-# license (SIL OFL 1.1), from googlefonts/opensans at bd7e37632246368c60fdcbd374dbf9bad11969b6
-# (the files the synthstation video demo ships). The app draws in nothing else; see
-# src/Fonts.hpp. Checked here, so a changed file is a failed configure, not a new look.
+# The typeface: Fux Capacity's faces, Atkinson Hyperlegible Next Regular and ExtraBold and
+# Atkinson Hyperlegible Mono, unmodified static TrueType files with their licenses (SIL OFL
+# 1.1), as toilville-design's Brand/UDG/fonts carries them and oplsdt ships them. The app
+# draws in nothing else; see src/Fonts.hpp. Checked here, so a changed file is a failed
+# configure, not a new look.
 set(LXR_FONT_DIR ${CMAKE_CURRENT_SOURCE_DIR}/fonts)
-set(LXR_FONT_FILES OpenSans-Regular.ttf OpenSans-Bold.ttf OpenSans-OFL.txt)
-set(LXR_FONT_SHA256_OpenSans-Regular.ttf c53aceea2dcf5b4098099c0c4d0a061d17e178a049317b42a422b1a9f7f8eb59)
-set(LXR_FONT_SHA256_OpenSans-Bold.ttf 27da758f4dcac9a65abe914c13b463b42982b9909bc65713424099f4810bd1e6)
-set(LXR_FONT_SHA256_OpenSans-OFL.txt 01cd5ffb3a528c219a86e49a814c6c53bd8a69b9a3c305dd237074ba1c811af7)
+set(LXR_FONT_FILES AtkinsonHyperlegibleNext-Regular.ttf AtkinsonHyperlegibleNext-ExtraBold.ttf
+    AtkinsonHyperlegibleMono-Regular.ttf OFL-AtkinsonHyperlegibleNext.txt OFL-AtkinsonHyperlegibleMono.txt)
+set(LXR_FONT_SHA256_AtkinsonHyperlegibleNext-Regular.ttf 88ed5c31a71584c7772963b02d04bef1eb7e3d2e9c8b9cb204339b1f82cf432c)
+set(LXR_FONT_SHA256_AtkinsonHyperlegibleNext-ExtraBold.ttf 445281bbc922d68229fe17d6b57f94d9b6ef66cf65017d0b1e14c3cfe5db4794)
+set(LXR_FONT_SHA256_AtkinsonHyperlegibleMono-Regular.ttf 2c9a7b9fabebd5c746a808d8a1ef2f52e618850caad6ec4fd9f5c48f56e1c1af)
+set(LXR_FONT_SHA256_OFL-AtkinsonHyperlegibleNext.txt aca6a428580965d2297d1b718042dd427c2a9443ece3b0d02d758e161e0c4030)
+set(LXR_FONT_SHA256_OFL-AtkinsonHyperlegibleMono.txt 1ebb31cf7393164f20d10c1d48406cddb5314feff8465531cf1e4ba37e9dd740)
 foreach (f ${LXR_FONT_FILES})
     file(SHA256 ${LXR_FONT_DIR}/${f} sum)
     if (NOT sum STREQUAL LXR_FONT_SHA256_${f})
-        message(FATAL_ERROR "fonts/${f} is not the Open Sans file it should be (SHA-256 ${sum})")
+        message(FATAL_ERROR "fonts/${f} is not the Fux Capacity file it should be (SHA-256 ${sum})")
     endif()
 endforeach()
 
@@ -69,7 +73,7 @@ if (LXR_SNDSTATION_TESTS)
     add_test(NAME lxr-shots
             COMMAND ${CMAKE_COMMAND} -DAPP=$<TARGET_FILE:lxr> -DDIR=${CMAKE_CURRENT_BINARY_DIR}/shots
                     -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/shots.cmake)
-    # without Open Sans the app refuses to start, rather than draw in another face
+    # without its faces the app refuses to start, rather than draw in another face
     add_test(NAME lxr-no-fonts
             COMMAND ${CMAKE_COMMAND} -DAPP=$<TARGET_FILE:lxr> -DDIR=${CMAKE_CURRENT_BINARY_DIR}/no-fonts
                     -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/no-fonts.cmake)
