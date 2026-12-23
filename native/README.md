@@ -225,14 +225,15 @@ changed, from PROJECT's **Save now**, and on quit. `--session FILE` plays and sa
 another file; `--new` starts from the init kit and a demo pattern. The sequencer runs on
 its own clock, and both outputs are mixed into the handheld's one stereo output.
 
-The app's typeface is Open Sans (`sndstation/fonts/`, under the SIL Open Font License).
-It is named for every face the platform draws with, and the app does not start when it
-cannot open those files rather than draw in another face.
+The app's typefaces are Fux Capacity's: Atkinson Hyperlegible Next, regular and ExtraBold,
+and Atkinson Hyperlegible Mono for values (`sndstation/fonts/`, under the SIL Open Font
+License). They are named for every face the platform draws with, and the app does not
+start when it cannot open those files rather than draw in another face.
 
 The tests drive the app without a screen or a device: the engine bridge (commands, the
 view, saving, a session's round trip, every sound parameter on a page), the buttons
 through to the instrument, every screen drawn headless (`lxr --shots DIR`),
-and the refusal to start without Open Sans.
+and the refusal to start without those faces.
 
 ## License
 
