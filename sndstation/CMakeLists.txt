@@ -51,9 +51,13 @@ foreach (f ${LXR_FONT_FILES})
     endif()
 endforeach()
 
+# The faces and the Font list: fux-capacity/fux-fonts, copied at the tag its
+# VERSION names
+add_subdirectory(third_party/fux-fonts EXCLUDE_FROM_ALL)
+
 add_library(lxr-app STATIC src/Engine.cpp src/Pages.cpp src/Session.cpp src/App.cpp src/Fonts.cpp)
 target_include_directories(lxr-app PUBLIC src)
-target_link_libraries(lxr-app PUBLIC lxr-core sndstation::sndstation)
+target_link_libraries(lxr-app PUBLIC lxr-core sndstation::sndstation fux::fonts)
 target_compile_options(lxr-app PRIVATE -Wall -Wextra)
 target_compile_definitions(lxr-app PRIVATE LXR_SOURCE_FONT_DIR="${LXR_FONT_DIR}")
 
@@ -72,6 +76,11 @@ if (LXR_SNDSTATION_TESTS)
     add_test(NAME lxr-controls COMMAND test_lxr_controls)
     add_test(NAME lxr-shots
             COMMAND ${CMAKE_COMMAND} -DAPP=$<TARGET_FILE:lxr> -DDIR=${CMAKE_CURRENT_BINARY_DIR}/shots
+                    -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/shots.cmake)
+    # a family picked in the Font list, from the shared user folder, is drawn in
+    add_test(NAME lxr-font-chosen
+            COMMAND ${CMAKE_COMMAND} -DAPP=$<TARGET_FILE:lxr> -DDIR=${CMAKE_CURRENT_BINARY_DIR}/font-chosen
+                    -DPICK=${SNDSTATION_DIR}/fonts/PressStart2P-Regular.ttf
                     -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/shots.cmake)
     # without its faces the app refuses to start, rather than draw in another face
     add_test(NAME lxr-no-fonts

@@ -261,6 +261,14 @@ void testProject() {
 	r.tap(pad::Down);
 	r.tap(pad::East);
 	CHECK(r.app.takeSaveRequest());
+	// Font opens the font list, which takes the pad until B closes it
+	r.tap(pad::Down);
+	r.tap(pad::East);
+	CHECK(r.app.fontPickerOpen());
+	r.tap(pad::Down);
+	CHECK(r.app.fontPickerOpen());
+	r.tap(pad::South);
+	CHECK(!r.app.fontPickerOpen());
 	// New session wants A twice
 	r.tap(pad::Down);
 	r.tap(pad::East);

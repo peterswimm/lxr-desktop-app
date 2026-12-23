@@ -1,19 +1,34 @@
-# ctest: the app draws every screen headless, and each one is a picture.
+# ctest: the app draws every screen headless, and each one is a picture, the Font list
+# among them. HOME and the XDG folders are the test's own, so no session, font or font
+# choice of the user's is read. With PICK, that font is copied into the shared user
+# folder and picked, and the screens must be drawn in it.
 file(REMOVE_RECURSE ${DIR})
-file(MAKE_DIRECTORY ${DIR})
+file(MAKE_DIRECTORY ${DIR}/home)
+set(ENV{HOME} ${DIR}/home)
+set(ENV{XDG_CONFIG_HOME} ${DIR}/home/.config)
+set(ENV{XDG_DATA_HOME} ${DIR}/home/.local/share)
+if (PICK)
+    file(COPY ${PICK} DESTINATION ${DIR}/home/.local/share/fonts/test)
+    file(WRITE ${DIR}/home/.config/fux-capacity/fonts.json "{ \"family\": \"Press Start 2P\" }\n")
+endif()
 execute_process(COMMAND ${APP} --shots ${DIR} RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
 if (NOT rc EQUAL 0)
     message(FATAL_ERROR "lxr --shots failed (${rc}):\n${out}\n${err}")
 endif()
-# drawn in Fux Capacity's faces, every one of them, and in no JetBrains face at any point
+# in no JetBrains face at any point
 string(TOLOWER "${out}\n${err}" log)
 if (log MATCHES "jetbrains")
     message(FATAL_ERROR "a JetBrains face was named:\n${out}\n${err}")
 endif()
-if (NOT out MATCHES "lxr: Fux Capacity faces from ")
-    message(FATAL_ERROR "the app did not say where its faces came from:\n${out}\n${err}")
+if (PICK)
+    get_filename_component(pickName ${PICK} NAME)
+    if (NOT out MATCHES "lxr: font Press Start 2P: [^\n]*${pickName}")
+        message(FATAL_ERROR "the app did not draw in the family picked:\n${out}\n${err}")
+    endif()
+elseif (NOT out MATCHES "lxr: font Atkinson Hyperlegible: [^\n]*AtkinsonHyperlegibleNext-Regular.ttf")
+    message(FATAL_ERROR "the app did not say it drew in Atkinson Hyperlegible:\n${out}\n${err}")
 endif()
-foreach (screen seq step sound pattern project)
+foreach (screen seq step sound pattern project font)
     set(f ${DIR}/lxr-${screen}.bmp)
     if (NOT EXISTS ${f})
         message(FATAL_ERROR "no ${f}:\n${out}")

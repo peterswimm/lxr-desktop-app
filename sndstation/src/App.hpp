@@ -19,6 +19,8 @@
 #include <map>
 #include <string>
 
+#include <fux/font_picker.h>
+
 #include "Engine.hpp"
 #include "Pages.hpp"
 
@@ -68,6 +70,14 @@ public:
 	void setVolumeStep(std::function<float(int)> step) { volumeStep_ = std::move(step); }
 
 	void setScreen(Screen s) { screen_ = s; }
+	// Atkinson's files and the family drawn in at start (Fonts.hpp)
+	void setFonts(const fux::fonts::Faces& atkinson, const std::string& used) {
+		atkinson_ = atkinson;
+		fontName_ = used;
+	}
+	// The Font list (third_party/fux-fonts), as PROJECT's Font row opens it
+	void openFontPicker();
+	bool fontPickerOpen() const { return fontPicker_.isOpen(); }
 	Screen screen() const { return screen_; }
 	static const char* screenName(Screen s);
 
@@ -146,6 +156,12 @@ private:
 
 	bool menuHeld_ = false;
 	uint32_t menuSince_ = 0;
+	// The Font list. A pick is kept for every Fux Capacity app and applied at
+	// the next draw, where the renderer is.
+	fux::fonts::Picker fontPicker_;
+	fux::fonts::Faces atkinson_, fontWant_;
+	std::string fontName_ = fux::fonts::kAtkinson;
+	bool fontApply_ = false;
 	bool quit_ = false;
 	bool unsaved_ = false;
 	bool saveAsked_ = false, resetAsked_ = false;
