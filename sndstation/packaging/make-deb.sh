@@ -4,7 +4,7 @@
 #
 #   /usr/bin/lxr                            the app
 #   /usr/share/sndstation/apps/lxr.json     its manifest: the launcher lists it
-#   /usr/share/lxr/fonts/                   its typeface, Open Sans, and the licence
+#   /usr/share/lxr/fonts/                   its typefaces, Atkinson Hyperlegible, and the licences
 #   /usr/lib/clap/lxr.clap                  the CLAP plugin, built from native/
 #   /usr/share/doc/toilville-sndstation-lxr/copyright
 #
