@@ -61,10 +61,20 @@ bool saveChoice(const std::string& family, std::string* why);
 Faces resolve(const std::string& choice, const std::vector<Family>& families,
               const Faces& atkinson, std::string* note);
 
+// How much each face's sizes shrink so a line is no wider than in Atkinson,
+// which the apps' screens are laid out for: 1 for Atkinson and for any face
+// no wider than it, less for a wider one. Never more than 1.
+struct Fit {
+    float sans = 1, bold = 1, mono = 1;
+};
+Fit fit(const Faces& want, const Faces& atkinson);
+
 // Opens each of `want`'s faces and sets them in the SDK's style; a face that
-// will not open is replaced by Atkinson's. With a renderer, the SDK's fonts
-// are loaded again now; without one, the Window loads them when it opens.
-// Returns the faces set.
+// will not open is replaced by Atkinson's. Each role's size is the app's own
+// size times fit() for its face, so a wide family never overflows a screen;
+// the app's own sizes are kept, so applying again does not shrink twice.
+// With a renderer, the SDK's fonts are loaded again now; without one, the
+// Window loads them when it opens. Returns the faces set.
 Faces apply(const Faces& want, const Faces& atkinson, SDL_Renderer* live);
 
 // At start: Atkinson from `dirs`, then the saved choice over it (the folders

@@ -19,6 +19,8 @@ A family is listed when its regular face opens and has Latin letters and figures
 
 A family uses its Bold face for bold, or its regular face when it has no Bold. Figures stay in Atkinson Mono unless the family is fixed-width.
 
+The apps' screens are laid out for Atkinson, so a picked family is **sized to fit**: each role's size shrinks by how much wider the face draws a set of typical labels, hints and values than Atkinson does, taking the widest of them. A family no wider than Atkinson keeps the app's sizes, and nothing is ever enlarged. `fit()` gives the factors. `apply()` keeps the app's own sizes, so switching back and forth does not shrink twice.
+
 The highlighted family is shown in its own face under the list. A picks it, and B closes the list.
 
 ## Where the choice is kept
