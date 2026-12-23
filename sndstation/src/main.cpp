@@ -123,7 +123,14 @@ int shots(Engine& engine, App& app, Window& win, const std::string& dir) {
 		std::printf("%s %s\n", saved ? "shot:" : "could not write", path.c_str());
 		ok = ok && saved;
 	}
-	return ok ? 0 : 1;
+	// The Font list, as PROJECT's Font row opens it.
+	app.setScreen(Screen::Project);
+	app.openFontPicker();
+	app.draw(win.renderer);
+	const std::string path = dir + "/lxr-font.bmp";
+	const bool saved = win.saveBMP(path);
+	std::printf("%s %s\n", saved ? "shot:" : "could not write", path.c_str());
+	return ok && saved ? 0 : 1;
 }
 
 } // namespace
@@ -149,12 +156,14 @@ int main(int argc, char** argv) {
 	if (session.empty()) session = appcfg::userPath("session.lxr");
 
 	// Fux Capacity's faces, before the window loads its fonts; never the platform's face instead
-	std::string fontDir, fontWhy;
-	if (!useFuxFonts(&fontDir, &fontWhy)) {
+	fux::fonts::Faces atkinson;
+	std::string fontUsed, fontWhy;
+	if (!useFuxFonts(&atkinson, &fontUsed, &fontWhy)) {
 		std::fprintf(stderr, "lxr: %s\n", fontWhy.c_str());
 		return 1;
 	}
-	std::printf("lxr: Fux Capacity faces from %s\n", fontDir.c_str());
+	std::printf("lxr: font %s: %s | %s | %s\n", fontUsed.c_str(), style().font.sans.c_str(), style().font.bold.c_str(),
+	            style().font.mono.c_str());
 
 	Window win;
 	if (!win.open(wo)) return 1;
@@ -173,6 +182,7 @@ int main(int argc, char** argv) {
 	}
 
 	App app(engine);
+	app.setFonts(atkinson, fontUsed);
 	app.info().file = session;
 	if (wo.headless) return shots(engine, app, win, shotsDir);
 
