@@ -148,13 +148,13 @@ int main(int argc, char** argv) {
 	wo.headless = !shotsDir.empty();
 	if (session.empty()) session = appcfg::userPath("session.lxr");
 
-	// Open Sans, before the window loads its fonts; never the platform's face instead
+	// Fux Capacity's faces, before the window loads its fonts; never the platform's face instead
 	std::string fontDir, fontWhy;
-	if (!useOpenSans(&fontDir, &fontWhy)) {
+	if (!useFuxFonts(&fontDir, &fontWhy)) {
 		std::fprintf(stderr, "lxr: %s\n", fontWhy.c_str());
 		return 1;
 	}
-	std::printf("lxr: Open Sans from %s\n", fontDir.c_str());
+	std::printf("lxr: Fux Capacity faces from %s\n", fontDir.c_str());
 
 	Window win;
 	if (!win.open(wo)) return 1;

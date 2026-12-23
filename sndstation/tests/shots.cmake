@@ -5,13 +5,13 @@ execute_process(COMMAND ${APP} --shots ${DIR} RESULT_VARIABLE rc OUTPUT_VARIABLE
 if (NOT rc EQUAL 0)
     message(FATAL_ERROR "lxr --shots failed (${rc}):\n${out}\n${err}")
 endif()
-# drawn in Open Sans, every face of it, and in no JetBrains face at any point
+# drawn in Fux Capacity's faces, every one of them, and in no JetBrains face at any point
 string(TOLOWER "${out}\n${err}" log)
 if (log MATCHES "jetbrains")
     message(FATAL_ERROR "a JetBrains face was named:\n${out}\n${err}")
 endif()
-if (NOT out MATCHES "lxr: Open Sans from ")
-    message(FATAL_ERROR "the app did not say where Open Sans came from:\n${out}\n${err}")
+if (NOT out MATCHES "lxr: Fux Capacity faces from ")
+    message(FATAL_ERROR "the app did not say where its faces came from:\n${out}\n${err}")
 endif()
 foreach (screen seq step sound pattern project)
     set(f ${DIR}/lxr-${screen}.bmp)

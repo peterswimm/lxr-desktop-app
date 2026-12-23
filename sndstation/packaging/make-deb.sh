@@ -155,9 +155,13 @@ License: GPL-3.0-only (/usr/share/common-licenses/GPL-3)
  "LXR" and "Erica Synths" are trademarks of Erica Synths, which the GPL does
  not grant; this package is not made or endorsed by Erica Synths.
 
-Files: usr/share/lxr/fonts/*
-Copyright: 2020 The Open Sans Project Authors
-License: OFL-1.1 (usr/share/lxr/fonts/OpenSans-OFL.txt)
+Files: usr/share/lxr/fonts/AtkinsonHyperlegibleNext-*
+Copyright: 2020-2024 The Atkinson Hyperlegible Next Project Authors
+License: OFL-1.1 (usr/share/lxr/fonts/OFL-AtkinsonHyperlegibleNext.txt)
+
+Files: usr/share/lxr/fonts/AtkinsonHyperlegibleMono-*
+Copyright: 2020-2024 The Atkinson Hyperlegible Mono Project Authors
+License: OFL-1.1 (usr/share/lxr/fonts/OFL-AtkinsonHyperlegibleMono.txt)
 
 Files: usr/lib/clap/lxr.clap, the parts from clap-wrapper (free-audio/clap-wrapper)
 Copyright: 2022 defiantnerd and the clap-wrapper contributors
@@ -237,9 +241,11 @@ dpkg-deb --build --root-owner-group "$stage" "$deb" >/dev/null
 # and no JetBrains face anywhere.
 contents=$(dpkg-deb -c "$deb" | awk '{print $NF}')
 for want in ./usr/bin/lxr ./usr/share/sndstation/apps/lxr.json ./usr/lib/clap/lxr.clap \
-            ./usr/share/lxr/fonts/OpenSans-Regular.ttf \
-            ./usr/share/lxr/fonts/OpenSans-Bold.ttf \
-            ./usr/share/lxr/fonts/OpenSans-OFL.txt \
+            ./usr/share/lxr/fonts/AtkinsonHyperlegibleNext-Regular.ttf \
+            ./usr/share/lxr/fonts/AtkinsonHyperlegibleNext-ExtraBold.ttf \
+            ./usr/share/lxr/fonts/AtkinsonHyperlegibleMono-Regular.ttf \
+            ./usr/share/lxr/fonts/OFL-AtkinsonHyperlegibleNext.txt \
+            ./usr/share/lxr/fonts/OFL-AtkinsonHyperlegibleMono.txt \
             "./usr/share/doc/$PKG/copyright"; do
     printf '%s\n' "$contents" | grep -qx "$want" || die "$deb has no $want"
 done
