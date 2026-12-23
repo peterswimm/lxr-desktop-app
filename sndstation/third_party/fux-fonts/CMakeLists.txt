@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(fux_fonts VERSION 0.1.2 LANGUAGES CXX)
+project(fux_fonts VERSION 0.1.3 LANGUAGES CXX)
 
 # Two ways in. An app copies this folder (third_party/fux-fonts/) and adds it
 # after the sndstation SDK: add_subdirectory(third_party/fux-fonts), then links
