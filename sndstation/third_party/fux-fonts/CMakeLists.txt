@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(fux_fonts VERSION 0.1.0 LANGUAGES CXX)
+project(fux_fonts VERSION 0.1.1 LANGUAGES CXX)
 
 # Two ways in. An app copies this folder (third_party/fux-fonts/) and adds it
 # after the sndstation SDK: add_subdirectory(third_party/fux-fonts), then links
@@ -31,11 +31,12 @@ if(TARGET sndstation::sndstation)
 else()
     target_link_libraries(fux_fonts PUBLIC sndstation)
 endif()
-# <sndstation/nlohmann.h> includes the json the SDK carries; the SDK links it
-# privately, so it is named here too.
-if(TARGET nlohmann_json::nlohmann_json)
-    target_link_libraries(fux_fonts PRIVATE nlohmann_json::nlohmann_json)
+# The json the SDK carries (nlohmann_json::nlohmann_json, which every SDK
+# version defines); the SDK links it privately, so it is named here too.
+if(NOT TARGET nlohmann_json::nlohmann_json)
+    message(FATAL_ERROR "fux-fonts: the SDK did not define nlohmann_json::nlohmann_json")
 endif()
+target_link_libraries(fux_fonts PRIVATE nlohmann_json::nlohmann_json)
 
 if(FUX_FONTS_TOP)
     enable_testing()

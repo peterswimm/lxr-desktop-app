@@ -51,7 +51,7 @@ foreach (f ${LXR_FONT_FILES})
     endif()
 endforeach()
 
-# The faces and the Font list: fux-capacity/fux-fonts, copied at the tag its
+# The faces and the Font list: fux-capacity/fux-fonts, copied at the version its
 # VERSION names
 add_subdirectory(third_party/fux-fonts EXCLUDE_FROM_ALL)
 

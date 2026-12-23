@@ -3,8 +3,9 @@
 #include <SDL2/SDL.h>
 #include <SDL2/SDL_ttf.h>
 #include <sndstation/gfx.h>
-#include <sndstation/nlohmann.h>
 #include <sndstation/style.h>
+
+#include <nlohmann/json.hpp>
 
 #include <algorithm>
 #include <cctype>
