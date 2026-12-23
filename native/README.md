@@ -235,7 +235,7 @@ folder (`~/.local/share/fonts`; copy a `.ttf` or `.otf` file there) and the syst
 folders, the highlighted one shown in its own face. A picks it and B goes back. The pick is
 drawn in at once and kept in `~/.config/fux-capacity/fonts.json` for every Fux Capacity app;
 if the family is gone at the next start, LXR draws in Atkinson. A JetBrains family is never
-listed. The screens are laid out for Atkinson, so a wide family can crowd them. The search
+listed. A family wider than Atkinson is drawn smaller, sized to fit the screens laid out for it. The search
 and the list are fux-capacity/fux-fonts, copied in `sndstation/third_party/fux-fonts/`.
 
 The tests drive the app without a screen or a device: the engine bridge (commands, the

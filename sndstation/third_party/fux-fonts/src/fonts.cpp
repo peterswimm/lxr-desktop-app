@@ -14,6 +14,8 @@
 #include <fstream>
 #include <map>
 #include <sstream>
+#include <type_traits>
+#include <utility>
 
 namespace fux::fonts {
 namespace fs = std::filesystem;
@@ -246,6 +248,77 @@ Faces resolve(const std::string& choice, const std::vector<Family>& families, co
     return atkinson;
 }
 
+namespace {
+// Text and figures as the apps draw them: labels, tabs, hints and values. A
+// face is fitted to the worst of them, since a fixed-width face widens short
+// words with narrow letters ("ll") more than a long sentence.
+constexpr const char* kTextSamples[] = {"The quick brown fox jumps over the lazy dog.", "Hello there",
+                                        "SEQ  STEP  SOUND  PATTERN  PROJECT", "Save now", "Shuffle",
+                                        "menu, hold: quit", "A  browse      B  none", "Tempo 120 BPM"};
+constexpr const char* kFigureSamples[] = {"0123456789", "-12.5 dB", "120 BPM", "16/16", "R 45"};
+
+// The width of `sample` in `file` at 100 pt; 0 when it will not open.
+int widthAt100(const std::string& file, const char* sample) {
+    Ttf ttf;
+    if (!ttf.ok || file.empty()) return 0;
+    TTF_Font* f = TTF_OpenFont(file.c_str(), 100);
+    if (!f) return 0;
+    int w = 0, h = 0;
+    if (TTF_SizeUTF8(f, sample, &w, &h) != 0) w = 0;
+    TTF_CloseFont(f);
+    return w;
+}
+
+template <size_t N>
+float shrink(const std::string& want, const std::string& atk, const char* const (&samples)[N]) {
+    if (want == atk) return 1.f;
+    float k = 1.f;
+    for (const char* sample : samples) {
+        const int w = widthAt100(want, sample), a = widthAt100(atk, sample);
+        if (w > 0 && a > 0) k = std::min(k, float(a) / float(w));
+    }
+    return k;
+}
+
+// The app's own sizes, before any fit, and the sizes last set from them: a
+// style whose sizes are not the last set ones holds new own sizes.
+struct Sizes {
+    float v[8];
+};
+// Not every SDK has the heading role (the fork at d4e8365 has none): read and
+// set it only where the style has it.
+template <class F, class = void>
+struct HasHeading : std::false_type {};
+template <class F>
+struct HasHeading<F, std::void_t<decltype(std::declval<F&>().heading)>> : std::true_type {};
+template <class F>
+float headingOf(const F& f) {
+    if constexpr (HasHeading<F>::value)
+        return f.heading;
+    else
+        return 0.f;
+}
+template <class F>
+void setHeading(F& f, float v) {
+    if constexpr (HasHeading<F>::value) f.heading = v;
+}
+Sizes sizesOf(const sndstation::Style::Fonts& f) {
+    return {{f.label, f.labelBold, f.value, f.title, f.huge, f.small, f.mark, headingOf(f)}};
+}
+bool same(const Sizes& a, const Sizes& b) {
+    for (int i = 0; i < 8; ++i)
+        if (a.v[i] != b.v[i]) return false;
+    return true;
+}
+bool g_haveBase = false;
+Sizes g_base{}, g_set{};
+}  // namespace
+
+Fit fit(const Faces& want, const Faces& atkinson) {
+    return {shrink(want.sans, atkinson.sans, kTextSamples), shrink(want.bold, atkinson.bold, kTextSamples),
+            shrink(want.mono, atkinson.mono, kFigureSamples)};
+}
+
 Faces apply(const Faces& want, const Faces& atkinson, SDL_Renderer* live) {
     Faces set = want;
     if (!opens(set.sans)) set.sans = atkinson.sans;
@@ -255,6 +328,25 @@ Faces apply(const Faces& want, const Faces& atkinson, SDL_Renderer* live) {
     s.font.sans = set.sans;
     s.font.bold = set.bold;
     s.font.mono = set.mono;
+    // Sized to fit: each role no wider than in Atkinson, which the screens are
+    // laid out for, as the SDK maps roles to faces (gfx.cpp fontSpecs).
+    const Sizes now = sizesOf(s.font);
+    if (!g_haveBase || !same(now, g_set)) {
+        g_base = now;
+        g_haveBase = true;
+    }
+    const Fit k = fit(set, atkinson);
+    sndstation::Style::Fonts& f = s.font;
+    const float* b = g_base.v;
+    f.label = b[0] * k.sans;
+    f.labelBold = b[1] * k.bold;
+    f.value = b[2] * k.mono;
+    f.title = b[3] * k.bold;
+    f.huge = b[4] * k.bold;
+    f.small = b[5] * k.sans;
+    f.mark = b[6] * k.bold;
+    setHeading(f, b[7] * k.bold);
+    g_set = sizesOf(f);
     sndstation::setStyle(s);
     if (live) {
         sndstation::gfx::shutdown();
