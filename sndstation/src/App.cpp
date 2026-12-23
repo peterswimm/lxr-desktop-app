@@ -49,8 +49,8 @@ const uint32_t kProjectParams[] = {lxr::kIdBpm, lxr::kIdShuffle, lxr::kIdRecord,
                                    lxr::kIdMidiOut};
 const char* const kProjectLabels[] = {"Tempo", "Shuffle", "Record", "MIDI note input", "MIDI out"};
 constexpr int kNumProjectParams = 5;
-const char* const kProjectActions[] = {"Save now", "New session"};
-constexpr int kProjectRows = kNumProjectParams + 2;
+const char* const kProjectActions[] = {"Save now", "Font", "New session"};
+constexpr int kProjectRows = kNumProjectParams + 3;
 
 std::string noteName(int n) {
 	static const char* const names[] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
@@ -292,6 +292,24 @@ void App::event(const pad::Event& e, const pad::State& st) {
 		if (!e.repeat) {
 			menuHeld_ = e.pressed;
 			menuSince_ = now_;
+		}
+		return;
+	}
+	// The Font list, while open, takes the pad: Up and Down, A picks, B goes back
+	if (fontPicker_.isOpen()) {
+		if (!e.pressed) return;
+		using K = fux::fonts::Picker::Key;
+		const int k = e.b == Up ? int(K::Up) : e.b == Down ? int(K::Down) : e.b == East ? int(K::Do)
+		            : e.b == South ? int(K::Back) : -1;
+		if (k < 0 || (e.repeat && k != int(K::Up) && k != int(K::Down))) return;
+		if (fontPicker_.key(K(k)) == fux::fonts::Picker::Action::Chose) {
+			const fux::fonts::Family& f = fontPicker_.chosen();
+			std::string why;
+			if (!fux::fonts::saveChoice(f.bundled ? "" : f.name, &why)) std::fprintf(stderr, "lxr: font: %s\n", why.c_str());
+			fontWant_ = f.faces;
+			fontName_ = f.name;
+			fontApply_ = true;
+			toast("Font: " + f.name);
 		}
 		return;
 	}
@@ -618,6 +636,8 @@ void App::projectEvent(const pad::Event& e, bool a, bool b) {
 			else if (d && d->max - d->min == 1) setValue(id, value(id) != 0 ? d->min : d->max);
 		} else if (projectRow_ == kNumProjectParams) {
 			saveAsked_ = true;
+		} else if (projectRow_ == kNumProjectParams + 1) {
+			openFontPicker();
 		} else if (confirm("reset", "Press A again: a new session, the init kit and empty patterns")) {
 			resetAsked_ = true;
 		}
@@ -640,6 +660,12 @@ void App::projectEvent(const pad::Event& e, bool a, bool b) {
 	}
 }
 
+void App::openFontPicker() {
+	std::vector<std::string> dirs{fux::fonts::userDir()};
+	for (const auto& d : fux::fonts::systemDirs()) dirs.push_back(d);
+	fontPicker_.open(fux::fonts::scan(dirs, atkinson_), fux::fonts::loadChoice());
+}
+
 // ---------------------------------------------------------------- frame
 void App::frame(uint32_t nowMs) {
 	now_ = nowMs;
@@ -659,6 +685,10 @@ void App::frame(uint32_t nowMs) {
 
 // ---------------------------------------------------------------- drawing
 void App::draw(SDL_Renderer* r) {
+	if (fontApply_) {   // a pick from the Font list, now that the renderer is here
+		fux::fonts::apply(fontWant_, atkinson_, r);
+		fontApply_ = false;
+	}
 	gfx::clear(r, theme::bg0);
 	switch (screen_) {
 	case Screen::Seq: drawSeq(r); break;
@@ -670,6 +700,7 @@ void App::draw(SDL_Renderer* r) {
 	}
 	drawHeader(r);
 	drawFooter(r);
+	fontPicker_.draw(r);
 }
 
 void App::drawHeader(SDL_Renderer* r) {
@@ -914,6 +945,7 @@ void App::drawRows(SDL_Renderer* r, int x, int y, int w, const char* title, int 
 			} else {
 				label = kProjectActions[row - kNumProjectParams];
 				action = true;
+				if (row == kNumProjectParams + 1) val = fontName_;
 			}
 		}
 		const int cy = ry + rowH / 2 - su(1);

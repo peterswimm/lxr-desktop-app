@@ -230,6 +230,14 @@ and Atkinson Hyperlegible Mono for values (`sndstation/fonts/`, under the SIL Op
 License). They are named for every face the platform draws with, and the app does not
 start when it cannot open those files rather than draw in another face.
 
+PROJECT's **Font** row opens the Font list: Atkinson, then every family in the shared user
+folder (`~/.local/share/fonts`; copy a `.ttf` or `.otf` file there) and the system's font
+folders, the highlighted one shown in its own face. A picks it and B goes back. The pick is
+drawn in at once and kept in `~/.config/fux-capacity/fonts.json` for every Fux Capacity app;
+if the family is gone at the next start, LXR draws in Atkinson. A JetBrains family is never
+listed. The screens are laid out for Atkinson, so a wide family can crowd them. The search
+and the list are fux-capacity/fux-fonts, copied in `sndstation/third_party/fux-fonts/`.
+
 The tests drive the app without a screen or a device: the engine bridge (commands, the
 view, saving, a session's round trip, every sound parameter on a page), the buttons
 through to the instrument, every screen drawn headless (`lxr --shots DIR`),
