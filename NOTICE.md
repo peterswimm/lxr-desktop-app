@@ -74,4 +74,4 @@ bootloader contains its own copies of the HAL, CMSIS and FatFs files.
 | FatFs R0.12c (ChaN) | `Middlewares/Third_Party/FatFs/` | FatFs licence (BSD-style, 1 clause) |
 | HD44780 LCD routines, based on the mikrocontroller.net AVR-GCC tutorial | `Core/Src/lcd.c`, `Core/Inc/lcd.h` | as published on mikrocontroller.net |
 | Atkinson Hyperlegible Next Regular and ExtraBold and Atkinson Hyperlegible Mono Regular (The Atkinson Hyperlegible Next and The Atkinson Hyperlegible Mono Project Authors), the sndstation app's typefaces, unmodified | `sndstation/fonts/` | SIL Open Font License 1.1, see `OFL-AtkinsonHyperlegibleNext.txt` and `OFL-AtkinsonHyperlegibleMono.txt` there |
-| fux-fonts 0.1.1 (Peter Swimm), the font search and Font list the Fux Capacity apps share | `sndstation/third_party/fux-fonts/` | 0BSD, see `LICENSE` there |
+| fux-fonts 0.1.3 (Peter Swimm), the font search and Font list the Fux Capacity apps share | `sndstation/third_party/fux-fonts/` | 0BSD, see `LICENSE` there |

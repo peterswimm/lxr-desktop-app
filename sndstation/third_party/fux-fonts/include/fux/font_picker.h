@@ -44,6 +44,8 @@ class Picker {
     const std::string& current() const { return m_current; }
 
     void draw(SDL_Renderer* r);
+    // After draw(): the highlighted family's sample line is drawn whole, within the panel.
+    bool previewFits() const;
 
   private:
     void dropPreview();

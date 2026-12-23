@@ -21,12 +21,14 @@ struct Picker::Preview {
     TTF_Font* font = nullptr;
     SDL_Texture* tex = nullptr;
     std::string file;
-    int w = 0, h = 0;
+    int w = 0, h = 0, room = 0;
 };
 
 Picker::Picker() : m_preview(std::make_unique<Preview>()) {}
 
 Picker::~Picker() { dropPreview(); }
+
+bool Picker::previewFits() const { return m_preview->tex && m_preview->w <= m_preview->room; }
 
 void Picker::open(std::vector<Family> families, const std::string& current) {
     m_families = std::move(families);
@@ -99,7 +101,16 @@ void Picker::draw(SDL_Renderer* r) {
     if (file != pv.file) {
         dropPreview();
         if (TTF_Init() == 0) {
-            pv.font = TTF_OpenFont(file.c_str(), su(26));
+            // As large as the panel's width allows: a wide face is opened
+            // smaller rather than cut off.
+            const int room = pv.room = w - su(48);
+            int size = su(26), tw = 0;
+            pv.font = TTF_OpenFont(file.c_str(), size);
+            if (pv.font && TTF_SizeUTF8(pv.font, kSample, &tw, nullptr) == 0 && tw > room && room > 0) {
+                TTF_CloseFont(pv.font);
+                size = std::max(1, size * room / tw);
+                pv.font = TTF_OpenFont(file.c_str(), size);
+            }
             if (!pv.font) TTF_Quit();
         }
         if (pv.font) {
