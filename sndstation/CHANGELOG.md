@@ -1,10 +1,17 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 (2026-12-23)
+
+The package is `toilville-sndstation-lxr` 0.2.0-1, the first release out of beta. It sorts above every 0.2.0~beta package, so a unit on a beta takes it on its next update.
+
+For a player:
 
 - **Projects.** PROJECT gains Load and Save as. Save as names the project with the on-screen keys and saves it in `~/.local/share/lxr/projects`; from then on that file is the one saved every 30 seconds and on quit, and it is open again at the next start. Load lists the untitled session, your projects and the starter projects; the project open is saved before another opens. In the list X renames a project and Y, pressed twice, deletes one that is not open, into `projects/.deleted`. Not yet tried on a handheld.
 - **Starter set.** A new session starts with sixteen patterns of our own on the init kit: house in 1-4 (pattern 1 is the demo beat it started with before), techno in 5-8, breakbeat in 9-12 and electro in 13-16. The read-only starter projects STARTER SET, HOUSE, TECHNO, BREAKBEAT and ELECTRO open as your own copy, MY HOUSE and so on.
-- Packaging: the old-name transitional packages lxr and lxr-sndstation are no longer built; install toilville-sndstation-lxr.
+
+For a packager:
+
+- The old-name transitional packages lxr and lxr-sndstation are no longer built; install toilville-sndstation-lxr.
 
 ## 0.2.0-beta.5 (2026-12-23)
 

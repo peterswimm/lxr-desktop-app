@@ -108,7 +108,7 @@ if [ "$revision" = auto ]; then
 fi
 # A beta is semver's X.Y.Z-beta.N. In a .deb that is written X.Y.Z~beta.N,
 # since apt sorts "~" below the release. Empty for a release.
-prerelease=beta.5
+prerelease=
 full="$version${prerelease:+~$prerelease}-$revision"
 # the old name's versions this package replaces: every one before the rename
 oldfloor="$version${prerelease:+~$prerelease}"
