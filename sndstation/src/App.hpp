@@ -22,6 +22,7 @@
 #include <fux/font_picker.h>
 
 #include "Engine.hpp"
+#include "HomeMenu.hpp"
 #include "Pages.hpp"
 
 namespace lxrapp {
@@ -78,6 +79,8 @@ public:
 	// The Font list (third_party/fux-fonts), as PROJECT's Font row opens it
 	void openFontPicker();
 	bool fontPickerOpen() const { return fontPicker_.isOpen(); }
+	// The home menu a Menu tap opens (HomeMenu.hpp)
+	bool homeMenuOpen() const { return home_.open(); }
 	Screen screen() const { return screen_; }
 	static const char* screenName(Screen s);
 
@@ -112,6 +115,7 @@ private:
 
 	void drawHeader(SDL_Renderer* r);
 	void drawFooter(SDL_Renderer* r);
+	void drawHome(SDL_Renderer* r);
 	void drawSeq(SDL_Renderer* r);
 	void drawStep(SDL_Renderer* r);
 	void drawSound(SDL_Renderer* r);
@@ -156,6 +160,8 @@ private:
 
 	bool menuHeld_ = false;
 	uint32_t menuSince_ = 0;
+	bool menuOther_ = false;   // another button pressed while Menu was down: not a tap
+	HomeMenu home_;
 	// The Font list. A pick is kept for every Fux Capacity app and applied at
 	// the next draw, where the renderer is.
 	fux::fonts::Picker fontPicker_;

@@ -214,6 +214,7 @@ sessions were already in `~/.config/lxr/`, so nothing moves.
 | X | play the cursor's voice (B + X on the hihats: the open hihat) |
 | Y | mute the cursor's track |
 | L1/R1, L2/R2 | SEQ: bar, pattern. STEP: step, track. SOUND: voice, page |
+| FN, or SELECT then START (a tap) | the menu: Return, Font, Quit; a tap again closes it |
 | hold FN, or SELECT then START | quit, after a second and a half |
 
 The footer shows the buttons as the handheld prints them. Pasting, clearing a track or a

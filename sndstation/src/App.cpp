@@ -283,15 +283,28 @@ const Page& App::soundPage() const {
 // ---------------------------------------------------------------- input
 void App::event(const pad::Event& e, const pad::State& st) {
 	using namespace pad;
+	if (e.b != Menu && menuHeld_ && e.pressed) menuOther_ = true;
 	// Vol+ / Vol-: one system-volume step on the press, on every screen, and nothing else
 	if (e.b == VolUp || e.b == VolDown) {
 		if (e.pressed && !e.repeat && volumeStep_) toast("volume " + volume::text(volumeStep_(e.b == VolUp ? 1 : -1)));
 		return;
 	}
+	// Menu: a tap (let go before the hold, with nothing else pressed) opens the home
+	// menu, or closes the Font list or the menu; a hold quits (frame()). Another button
+	// pressed while Menu is down spoils both: Menu + Vol is the system's brightness.
 	if (e.b == Menu) {
-		if (!e.repeat) {
-			menuHeld_ = e.pressed;
+		if (e.repeat) return;
+		if (e.pressed) {
+			menuHeld_ = true;
 			menuSince_ = now_;
+			menuOther_ = false;
+		} else {
+			const bool tap = menuHeld_ && !menuOther_ && now_ - menuSince_ < kMenuHoldMs;
+			menuHeld_ = false;
+			if (tap) {
+				if (fontPicker_.isOpen()) fontPicker_.close();
+				else home_.tap();
+			}
 		}
 		return;
 	}
@@ -310,6 +323,18 @@ void App::event(const pad::Event& e, const pad::State& st) {
 			fontName_ = f.name;
 			fontApply_ = true;
 			toast("Font: " + f.name);
+		}
+		return;
+	}
+	// The home menu, while open, takes the presses: Up and Down, A does the row, B closes
+	if (home_.open() && e.pressed) {
+		const HomeMenu::Key k = e.b == Up ? HomeMenu::Up : e.b == Down ? HomeMenu::Down
+		                      : e.b == East ? HomeMenu::Do : e.b == South ? HomeMenu::Back : HomeMenu::Key(-1);
+		if (k < 0 || (e.repeat && k != HomeMenu::Up && k != HomeMenu::Down)) return;
+		switch (home_.key(k)) {
+		case HomeMenu::OpenFont: openFontPicker(); break;
+		case HomeMenu::Exit: quit_ = true; break;
+		case HomeMenu::None: break;
 		}
 		return;
 	}
@@ -679,7 +704,7 @@ void App::frame(uint32_t nowMs) {
 			lastTrig_[t] = v.triggers[t];
 			flashAt_[t] = now_;
 		}
-	if (menuHeld_ && now_ - menuSince_ >= kMenuHoldMs) quit_ = true;
+	if (menuHeld_ && !menuOther_ && now_ - menuSince_ >= kMenuHoldMs) quit_ = true;
 	if (aHeld_ && screen_ != Screen::Seq) aHeld_ = false;
 }
 
@@ -700,7 +725,24 @@ void App::draw(SDL_Renderer* r) {
 	}
 	drawHeader(r);
 	drawFooter(r);
+	if (home_.open()) drawHome(r);
 	fontPicker_.draw(r);
+}
+
+// The home menu over the screen, laid out as cathrotic's and b-rolla's: a panel of
+// rows, the one in hand lit with a larger dot.
+void App::drawHome(SDL_Renderer* r) {
+	using namespace theme;
+	const int pitch = su(44), n = HomeMenu::ITEMS;
+	const int h = su(24) + n * pitch, y0 = (SCREEN_H - h) / 2;
+	gfx::fillRect(r, {su(96), y0, su(448), h}, bg0);
+	for (int i = 0; i < n; ++i) {
+		const bool on = i == home_.row();
+		const int y = y0 + su(12) + i * pitch;
+		gfx::fillRect(r, {su(108), y, su(424), pitch - su(4)}, on ? bg2 : bg1);
+		gfx::disc(r, float(su(132)), float(y + (pitch - su(4)) / 2), float(su(on ? 9 : 5)), on ? accL : txt2);
+		gfx::textMid(r, gfx::Font::Label, HomeMenu::label(i), su(152), y + (pitch - su(4)) / 2, on ? txt0 : txt1);
+	}
 }
 
 void App::drawHeader(SDL_Renderer* r) {
@@ -803,7 +845,7 @@ void App::drawFooter(SDL_Renderer* r) {
 
 	// a toast over the footer's top edge
 	std::string msg;
-	if (menuHeld_) msg = "Keep holding to quit";
+	if (menuHeld_ && !menuOther_) msg = "Keep holding to quit";
 	else if (!toast_.empty() && now_ - toastAt_ < kToastMs) msg = toast_;
 	if (!msg.empty()) {
 		const int w = gfx::textWidth(Font::Label, msg) + su(32);
@@ -812,7 +854,7 @@ void App::drawFooter(SDL_Renderer* r) {
 		gfx::fillRect(r, rc, bg2);
 		gfx::frameRect(r, rc, accL);
 		gfx::textMid(r, Font::Label, msg, SCREEN_W / 2, rc.y + h / 2, txt0, 0);
-		if (menuHeld_) {
+		if (menuHeld_ && !menuOther_) {
 			const float t = std::min(1.f, float(now_ - menuSince_) / kMenuHoldMs);
 			gfx::fillRect(r, {rc.x, rc.y + h - su(4), int(rc.w * t), su(4)}, accL);
 		}
