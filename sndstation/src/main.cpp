@@ -123,6 +123,20 @@ int shots(Engine& engine, App& app, Window& win, const std::string& dir) {
 		std::printf("%s %s\n", saved ? "shot:" : "could not write", path.c_str());
 		ok = ok && saved;
 	}
+	// The home menu, as a Menu tap opens it, over SEQ.
+	{
+		app.setScreen(Screen::Seq);
+		pad::State st;
+		app.event({pad::Menu, true}, st);
+		app.event({pad::Menu, false}, st);
+		app.draw(win.renderer);
+		const std::string path = dir + "/lxr-menu.bmp";
+		const bool saved = win.saveBMP(path);
+		std::printf("%s %s\n", saved ? "shot:" : "could not write", path.c_str());
+		ok = ok && saved;
+		app.event({pad::Menu, true}, st);   // and closed again
+		app.event({pad::Menu, false}, st);
+	}
 	// The Font list, as PROJECT's Font row opens it.
 	app.setScreen(Screen::Project);
 	app.openFontPicker();

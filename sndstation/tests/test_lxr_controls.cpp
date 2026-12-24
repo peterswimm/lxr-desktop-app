@@ -287,6 +287,53 @@ void testMenuHold() {
 	CHECK(r.app.wantsQuit());
 }
 
+// A Menu tap opens the home menu (Return, Font, Quit) and another closes it; B closes it;
+// Font opens the Font list, which a tap closes; Quit quits; Menu with another button
+// (Menu + Vol is brightness) is not a tap.
+void testMenuTap() {
+	Rig r;
+	r.app.setScreen(Screen::Seq);
+	r.tap(pad::Menu);
+	CHECK(r.app.homeMenuOpen() && !r.app.wantsQuit());
+	const Screen before = r.app.screen();
+	r.tap(pad::Right);   // taken by the menu, not the screen
+	CHECK(r.app.homeMenuOpen() && r.app.screen() == before);
+	r.tap(pad::Menu);
+	CHECK(!r.app.homeMenuOpen());
+	r.tap(pad::Menu);
+	r.tap(pad::South);
+	CHECK(!r.app.homeMenuOpen());
+	// Return (the first row) just closes it
+	r.tap(pad::Menu);
+	r.tap(pad::East);
+	CHECK(!r.app.homeMenuOpen() && !r.app.fontPickerOpen() && !r.app.wantsQuit());
+	// Font
+	r.tap(pad::Menu);
+	r.tap(pad::Down);
+	r.tap(pad::East);
+	CHECK(!r.app.homeMenuOpen() && r.app.fontPickerOpen());
+	r.tap(pad::Menu);
+	CHECK(!r.app.fontPickerOpen() && !r.app.homeMenuOpen());
+	// Menu + Vol is not a tap
+	r.down(pad::Menu);
+	r.tap(pad::VolUp);
+	r.up(pad::Menu);
+	CHECK(!r.app.homeMenuOpen());
+	// and Menu + Vol held past the hold does not quit (brightness, changed slowly)
+	r.down(pad::Menu);
+	r.tap(pad::VolUp);
+	r.now += 1600;
+	r.app.frame(r.now);
+	CHECK(!r.app.wantsQuit());
+	r.up(pad::Menu);
+	CHECK(!r.app.homeMenuOpen());
+	// Quit, the last row, going up from Return
+	r.tap(pad::Menu);
+	r.tap(pad::Up);
+	r.tap(pad::East);
+	CHECK(r.app.wantsQuit());
+}
+
 } // namespace
 
 void testVolumeKeys() {
@@ -333,6 +380,7 @@ int main() {
 	testPatterns();
 	testProject();
 	testMenuHold();
+	testMenuTap();
 	if (failures) {
 		std::printf("%d failure(s)\n", failures);
 		return 1;

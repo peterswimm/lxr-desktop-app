@@ -1,5 +1,5 @@
-# ctest: the app draws every screen headless, and each one is a picture, the Font list
-# among them. HOME and the XDG folders are the test's own, so no session, font or font
+# ctest: the app draws every screen headless, and each one is a picture, the home menu
+# and the Font list among them. HOME and the XDG folders are the test's own, so no session, font or font
 # choice of the user's is read. With PICK, that font is copied into the shared user
 # folder and picked, and the screens must be drawn in it.
 file(REMOVE_RECURSE ${DIR})
@@ -28,7 +28,7 @@ if (PICK)
 elseif (NOT out MATCHES "lxr: font Atkinson Hyperlegible: [^\n]*AtkinsonHyperlegibleNext-Regular.ttf")
     message(FATAL_ERROR "the app did not say it drew in Atkinson Hyperlegible:\n${out}\n${err}")
 endif()
-foreach (screen seq step sound pattern project font)
+foreach (screen seq step sound pattern project menu font)
     set(f ${DIR}/lxr-${screen}.bmp)
     if (NOT EXISTS ${f})
         message(FATAL_ERROR "no ${f}:\n${out}")
