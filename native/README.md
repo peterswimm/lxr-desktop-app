@@ -166,9 +166,289 @@ VST3 SDK's validator (47 of 47 tests).
 
 ## On sndstation handhelds
 
-`sndstation/` is LXR as an app for sndstation, the Linux handheld platform: the same
-`LxrInstrument` as the plugins, with its own screens on the handheld's display, played
-from its buttons, sounding through its audio output and taking notes from any MIDI input.
+`sndstation/` is LXR as an app for [sndstation](https://github.com/sndstation/sndstation),
+the Linux platform for music handhelds: the same `LxrInstrument` as the plugins, with its
+own screens on the handheld's display. You play it from the handheld's buttons, it sounds
+through the handheld's audio output, and it takes notes from any MIDI input.
+
+The app has six screens, **SEQ**, **STEP**, **SOUND**, **PATTERN**, **PROJECT** and
+**ABOUT**, and four panels that open over them: the menu, the Font list, the Load list and
+Save as. Each is described below with a picture of it, drawn by the app itself (see
+[The pictures](#the-pictures)).
+
+- [Install](#install) · [Buttons on every screen](#buttons-on-every-screen)
+- Screens: [SEQ](#seq) · [STEP](#step) · [SOUND](#sound) · [PATTERN](#pattern) ·
+  [PROJECT](#project) · [ABOUT](#about)
+- Panels: [The menu](#the-menu) · [The Font list](#the-font-list) ·
+  [The Load list](#the-load-list) · [Save as and Rename](#save-as-and-rename)
+- [Projects and the starter set](#projects-and-the-starter-set) ·
+  [Typefaces](#typefaces) · [Building for a handheld](#building-for-a-handheld) ·
+  [The pictures](#the-pictures)
+
+### Install
+
+On a handheld with sndstation 0.19.1 or later (the package says so in its Depends), copy
+the package over and install it:
+
+```
+sudo apt install ./toilville-sndstation-lxr_<version>_arm64.deb
+```
+
+LXR then appears in the launcher's **APPS**. The package installs on Ubuntu 22.04 and
+later and on Debian bookworm and later, the handhelds' trixie included.
+
+Up to 0.2.0~beta.2 the package and binary were called `lxr-sndstation`. From 0.2.0~beta.3
+the binary is `/usr/bin/lxr`, with its files in `/usr/share/lxr/`, and the package
+replaces the old name, so a unit that has `lxr-sndstation` takes the new one on its next
+update. Settings and sessions were already in `~/.config/lxr/`, so nothing moves.
+
+### Buttons on every screen
+
+The header names the screens, lit on the one you are on, and shows the transport on the
+right: a play triangle (or a stop square), the pattern playing (with `>N` for the one
+coming next), a red dot when recording, and the tempo. The footer names the buttons that
+do something on that screen, labelled as your handheld prints them; what does not fit on
+a narrow panel is left off the end. A short message over the footer says what just
+happened, or asks you to press again.
+
+| Buttons | |
+|---|---|
+| SELECT + Left/Right | the next or previous screen |
+| D-pad | the cursor |
+| hold A + D-pad | change the value under the cursor: Left/Right by one, Up/Down by a bigger step |
+| B + A | back to the default; on SEQ the step is cleared, on PATTERN the pattern |
+| START | play and stop |
+| X | play the cursor's voice |
+| Y | mute or unmute the cursor's track |
+| FN, or SELECT then START (a tap) | open [the menu](#the-menu); a tap again closes it, or whichever panel is open |
+| hold FN, or SELECT then START | quit, after a second and a half; the project open is saved first |
+
+Pasting, clearing a track or a pattern, and a new session each ask for the same button
+again before they happen.
+
+### SEQ
+
+![SEQ: seven tracks of steps, a bar of 16 at a time](../sndstation/docs/shots/lxr-seq.png)
+
+The steps of the seven tracks (Drum 1-3, Snare, Cymbal, Closed hihat, Open hihat), one row
+each, a bar of 16 steps at a time. A step that is on is lit in its track's colour,
+brighter the louder it is, and the column the sequencer is on is framed. Above the grid
+are the cursor's track, the bar shown (1-4 of a track's 64 steps) and the track's length.
+Below it is the cursor's step: its velocity, probability and note.
+
+| Buttons | |
+|---|---|
+| D-pad | Up/Down the track, Left/Right the step |
+| A | switch the step on; a tap on a step already on switches it off |
+| hold A + D-pad | the step's velocity, and the step on: Left/Right by one, Up/Down by 8 |
+| B + A | clear the step: every field back to an empty step's |
+| L1/R1 | the previous or next bar |
+| L2/R2 | the previous or next pattern; while playing, it starts when this one ends |
+| X | play the track's voice |
+| Y | mute the track: its tab is dimmed and marked M |
+
+### STEP
+
+![STEP: the cursor's step and its track](../sndstation/docs/shots/lxr-step.png)
+
+Everything about one step, and the track it is on. The title says which track, step and
+pattern. The left column is the step:
+
+| Row | |
+|---|---|
+| Active | on or off (A switches it) |
+| Velocity | 0-127 |
+| Probability | how often it plays, 0-100% |
+| Note | the pitch the voice plays at |
+| Flam | a second hit just after the first |
+| Shift | micro timing: how late the step is played |
+| Lock 1, Lock 2 | a sound parameter the step sets while it plays (a parameter lock), or off |
+| Lock 1 value, Lock 2 value | the value it sets |
+
+The right column is the track. **Length** is 1-64 steps, and tracks of different lengths
+make polyrhythms. **Euclid length**, **Euclid steps** and **Euclid rotation** are the
+Euclid generator, which spreads that many steps as evenly as it can over that length.
+Under them, **Copy track**, **Paste track** and **Clear track** work on the cursor's
+track in the pattern playing; pasting and clearing ask for A again.
+
+| Buttons | |
+|---|---|
+| D-pad | Up/Down a row, Left/Right the other column |
+| hold A + D-pad | change the row's value |
+| A | on Active, switch the step; on Copy, Paste and Clear, do it |
+| B + A | the row back to its default |
+| L1/R1 | the previous or next step |
+| L2/R2 | the previous or next track |
+
+### SOUND
+
+![SOUND: a voice's parameters as knobs](../sndstation/docs/shots/lxr-sound.png)
+
+All 227 sound parameters, as knobs, eight to a page. The top row picks the voice: **D1**,
+**D2**, **D3**, **SN**, **CY**, **HH** (the closed and open hihat share it) and **FX**,
+the effects bus and the kit. The second row names the voice's pages, for a drum voice
+**OSC**, **AEG**, **MOD**, **FM**, **TRANS**, **FILTER**, **LFO** and **MIX**. The knob
+under the cursor is framed and its name lit.
+
+| Buttons | |
+|---|---|
+| D-pad | the knob; Left/Right past the end of a row goes to the next or previous page |
+| hold A + D-pad | turn the knob: Left/Right by one, Up/Down by a bigger step |
+| B + A | the knob back to its default |
+| L1/R1 | the previous or next voice; the cursor's track follows it |
+| L2/R2 | the previous or next page |
+| X | play the voice; B + X on HH plays the open hihat |
+
+### PATTERN
+
+![PATTERN: the 16 patterns](../sndstation/docs/shots/lxr-pattern.png)
+
+The project's 16 patterns, four by four. The one playing is lit and says *playing*, one
+chosen to play next says *next*, one with no steps says *empty*, and the one copied says
+*copied*. Chosen while playing, a pattern starts when the one playing ends.
+
+| Buttons | |
+|---|---|
+| D-pad | the pattern |
+| A | play it (next, while playing) |
+| L1 | copy it |
+| R1 | paste the copied pattern over it; asks for R1 again |
+| B + A | clear it; asks for B + A again |
+
+### PROJECT
+
+![PROJECT: the project's settings and its file](../sndstation/docs/shots/lxr-project.png)
+
+The left column is the project's settings, and what to do with it:
+
+| Row | |
+|---|---|
+| Tempo | in BPM; Up/Down by 10 |
+| Shuffle | swing on every other 16th, 0-127 |
+| Record | on: notes played from MIDI are written into the pattern playing |
+| MIDI note input | how incoming notes are mapped to the voices |
+| MIDI out | the sequencer's notes on the MIDI output, for other instruments |
+| Load | the project open, by name; A opens [the Load list](#the-load-list) |
+| Save as | A names the project and saves it: [Save as](#save-as-and-rename) |
+| Save now | A saves the project open, now |
+| Font | the typeface drawn in; A opens [the Font list](#the-font-list) |
+| New session | A, twice: a new untitled session, with the starter set |
+
+The right column says what the app found and when it last saved. **AUDIO** is the audio
+device with its rate and buffer, the share of a core the audio thread takes (and its
+worst period), the underruns ALSA has counted, and the MIDI the app started. **SAVED**
+says whether changes are waiting to be saved, and the file the project open is saved to.
+
+| Buttons | |
+|---|---|
+| D-pad | Up/Down a row |
+| hold A + D-pad | change a setting |
+| A | switch an on/off setting, or do the row |
+| B + A | a setting back to its default |
+
+### ABOUT
+
+![ABOUT: the version, this unit and the manual's QR](../sndstation/docs/shots/lxr-about.png)
+
+What this is and what it runs on. **LXR** gives the version (the package's, such as
+`0.2.0-1`, in a packaged build), what the sound is, and the license. **THIS UNIT** is the
+handheld: the board and SoC from its device tree, the unit's id (the fingerprint the
+launcher's ABOUT shows as SOC ID) and the battery, read every five seconds. On a desktop
+they read `-`.
+
+The QR code is this section's address,
+<https://github.com/peterswimm/lxr-desktop-app/blob/main/native/README.md#on-sndstation-handhelds>:
+point a phone's camera at it to read this manual beside the handheld. It is made once,
+in the source (see [Building for a handheld](#building-for-a-handheld)), and drawn with
+each module a square of whole pixels, so a phone reads it from the screen.
+
+ABOUT has no buttons of its own; SELECT + Left/Right leave it.
+
+### The menu
+
+![The menu over SEQ](../sndstation/docs/shots/lxr-menu.png)
+
+A tap on FN, or SELECT then START, opens the menu over any screen: **Return**, **Font**
+(the Font list) and **Quit**, which saves the project open and quits. Up/Down move, A does
+the row, and B or another tap closes it.
+
+### The Font list
+
+![The Font list, from PROJECT's Font row](../sndstation/docs/shots/lxr-font.png)
+
+Every typeface the app can draw in, from PROJECT's **Font** row or the menu: Atkinson
+Hyperlegible first, then every family in the shared user folder (`~/.local/share/fonts`:
+copy a `.ttf` or `.otf` file there) and the system's font folders. The highlighted one is
+shown in its own face at the bottom. A picks it and B goes back; the list's buttons are on
+the panel, and the footer under it is the screen's own. The pick is drawn in at once and
+kept in `~/.config/fux-capacity/fonts.json` for every Fux Capacity app; if the family is
+gone at the next start, LXR draws in Atkinson. A family wider than Atkinson is drawn
+smaller, to fit the screens laid out for it. A JetBrains family is never listed.
+
+### The Load list
+
+![The Load list: the untitled session, your projects and the starter projects](../sndstation/docs/shots/lxr-projects.png)
+
+PROJECT's **Load** row opens it. It lists the untitled session, your projects by name and
+the starter projects; the one open is tagged *open* and the starters *starter, read only*.
+
+| Buttons | |
+|---|---|
+| Up/Down | the project |
+| A | open it; the project open is saved first, so nothing is lost |
+| B | back, nothing opened |
+| X | rename one of your projects, the open one too: the [Rename](#save-as-and-rename) keys |
+| Y, twice | delete one of your projects that is not open |
+
+A deleted project is moved into `~/.local/share/lxr/projects/.deleted/`, not erased, so a
+mistake can be put back by hand. Starter projects cannot be renamed or deleted.
+
+### Save as and Rename
+
+![Save as: a name typed on the on-screen keys](../sndstation/docs/shots/lxr-save-as.png)
+
+The on-screen keys, from PROJECT's **Save as** or the Load list's X, where the title is
+**RENAME** and the project's name. A name is up to 24 characters: capitals, digits, space
+and `- + / .`. The line under the name says what will happen, or why the name cannot be
+used, such as one already taken.
+
+| Buttons | |
+|---|---|
+| D-pad | the key |
+| A | type the key, or do SPACE, DEL or SAVE |
+| B | delete a character; on an empty name, go back |
+| Y | a space |
+| START | save, or rename |
+
+### Projects and the starter set
+
+Everything (sound, patterns, settings) is kept in a project, one file in the same format
+as the plugins' saved state. The project open is saved every 30 seconds when something
+has changed, from PROJECT's **Save now**, before another project opens, and on quit, and
+it is open again at the next start. Until it has a name it is the untitled session,
+`~/.config/lxr/session.lxr`. Save as writes `~/.local/share/lxr/projects/<NAME>.lxr`, and
+from then on that file is the one saved.
+
+A new session starts with the starter set, sixteen patterns of our own on the init kit:
+house in 1-4 (pattern 1 is the old demo beat), techno in 5-8, breakbeat in 9-12 and
+electro in 13-16. The starter projects in the Load list are read only: **STARTER SET**
+(all sixteen, 120 BPM), **HOUSE** (124), **TECHNO** (132), **BREAKBEAT** (136) and
+**ELECTRO** (124), each style's four patterns in 1-4. Opening one saves a copy as your
+own (MY HOUSE, then MY HOUSE 2, ...), and the copy is what is open.
+
+`lxr --session FILE` plays and saves another file; `lxr --new` starts from the init kit
+and the starter set. The sequencer runs on its own clock, and both of the plugins'
+outputs, Main and Aux, are mixed into the handheld's one stereo output.
+
+### Typefaces
+
+The app's typefaces are Fux Capacity's: Atkinson Hyperlegible Next, regular and ExtraBold,
+and Atkinson Hyperlegible Mono for values (`sndstation/fonts/`, under the SIL Open Font
+License). They are named for every face the platform draws with, and the app does not
+start without those files rather than draw in another face. The Font list and its search
+are fux-capacity/fux-fonts, copied in `sndstation/third_party/fux-fonts/`.
+
+### Building for a handheld
 
 ```
 cmake -S sndstation -B sndstation/build -DSNDSTATION_DIR=/path/to/sndstation
@@ -179,90 +459,33 @@ ctest --test-dir sndstation/build
 
 `SNDSTATION_DIR` is a sndstation checkout with its submodules; the platform is built
 from it alongside, as every sndstation app is. It builds on Linux (the handhelds, arm64)
-and on macOS for development. `cmake --install` puts `bin/lxr`, its launcher
-entry `share/sndstation/apps/lxr.json` and its typeface in `share/lxr/fonts/`.
+and on macOS for development. `cmake --install` puts `bin/lxr`, its launcher entry
+`share/sndstation/apps/lxr.json` and its typefaces in `share/lxr/fonts/`.
 
-For a handheld, package it: `sndstation/packaging/make-deb.sh --sndstation-dir
-/path/to/sndstation` builds, tests and writes `sndstation/dist/lxr_<version>_arm64.deb`.
-Run it where sndstation's own releases are built, arm64 Ubuntu 22.04, and the package
-installs on Ubuntu 22.04 and later and Debian bookworm and later, the handhelds' trixie
-included. It needs sndstation 0.15.1 or later on the handheld. Copy it there and install
-it with `sudo apt install ./lxr_*_arm64.deb`.
+`sndstation/packaging/make-deb.sh --sndstation-dir /path/to/sndstation` builds, tests and
+writes `sndstation/dist/toilville-sndstation-lxr_<version>_arm64.deb`. Run it where
+sndstation's own releases are built, arm64 Ubuntu 22.04. The version ABOUT shows is the
+package's.
 
-Up to 0.2.0~beta.2 the package and binary were called `lxr-sndstation`. From 0.2.0~beta.3 they
-are `lxr` (`/usr/bin/lxr`, `/usr/share/lxr/`); the package replaces the old name, so a unit
-that has `lxr-sndstation` takes `lxr` on its next update, and no package is built under
-the old name. The settings and
-sessions were already in `~/.config/lxr/`, so nothing moves.
-
-| Screen | |
-|---|---|
-| SEQ | the seven tracks' steps, a bar of 16 at a time |
-| STEP | the cursor's step (velocity, probability, note, flam, shift, two parameter locks) and its track (length, Euclid generator); copy, paste and clear a track |
-| SOUND | every voice's parameters as knobs, eight to a page, and the FX bus and kit |
-| PATTERN | the 16 patterns: play one next, copy, paste, clear |
-| PROJECT | tempo, shuffle, record, MIDI note input, MIDI out; load a project, save as, save now, a new session; the audio and MIDI the app found |
-
-| Buttons | |
-|---|---|
-| SELECT + Left/Right | the next or previous screen |
-| D-pad | the cursor |
-| hold A + D-pad | change the value: Left/Right by one, Up/Down by a bigger step |
-| A | on SEQ, a step on; a tap on a step that is on switches it off |
-| B + A | back to the default; on SEQ the step is cleared, on PATTERN the pattern |
-| START | play and stop |
-| X | play the cursor's voice (B + X on the hihats: the open hihat) |
-| Y | mute the cursor's track |
-| L1/R1, L2/R2 | SEQ: bar, pattern. STEP: step, track. SOUND: voice, page |
-| FN, or SELECT then START (a tap) | the menu: Return, Font, Quit; a tap again closes it, or the project list, the Save as keys or the Font list |
-| hold FN, or SELECT then START | quit, after a second and a half |
-
-The footer shows the buttons as the handheld prints them. Pasting, clearing a track or a
-pattern and a new session ask for the same button again before they happen.
-
-Everything (sound, patterns, settings) is kept in a project, one file in the same format
-as the plugins' saved state. The project open is written every 30 seconds when something
-has changed, from PROJECT's **Save now**, and on quit, and is open again at the next
-start. Until it has a name it is the untitled session, `~/.config/lxr/session.lxr`.
-
-PROJECT's **Save as** names the project with the on-screen keys (A types the key under
-the cursor, B deletes, Y is a space, START saves): it is saved as
-`~/.local/share/lxr/projects/<NAME>.lxr`, and from then on that file is the one saved.
-**Load** lists the untitled session, your projects by name and the starter projects;
-A opens one and B goes back. The project open is saved before another opens, so nothing
-is lost. In the list, X renames one of your projects (the open one too) and Y, pressed
-twice, deletes one that is not open: it is moved into
-`~/.local/share/lxr/projects/.deleted/`, so a mistake can be put back by hand.
-**New session** (A twice) starts the untitled session again.
-
-A new session starts with the starter set, sixteen patterns of our own on the init kit:
-house in 1-4 (pattern 1 is the old demo beat), techno in 5-8, breakbeat in 9-12 and
-electro in 13-16. The starter projects in the list are read only: STARTER SET (all
-sixteen, 120 BPM), HOUSE (124), TECHNO (132), BREAKBEAT (136) and ELECTRO (124), each
-style's four patterns in 1-4. Opening one saves a copy as your own (MY HOUSE, then
-MY HOUSE 2, ...), and the copy is what is open.
-
-`--session FILE` plays and saves another file; `--new` starts from the init kit and the
-starter set. The sequencer runs on its own clock, and both outputs are mixed into the
-handheld's one stereo output.
-
-The app's typefaces are Fux Capacity's: Atkinson Hyperlegible Next, regular and ExtraBold,
-and Atkinson Hyperlegible Mono for values (`sndstation/fonts/`, under the SIL Open Font
-License). They are named for every face the platform draws with, and the app does not
-start when it cannot open those files rather than draw in another face.
-
-PROJECT's **Font** row opens the Font list: Atkinson, then every family in the shared user
-folder (`~/.local/share/fonts`; copy a `.ttf` or `.otf` file there) and the system's font
-folders, the highlighted one shown in its own face. A picks it and B goes back. The pick is
-drawn in at once and kept in `~/.config/fux-capacity/fonts.json` for every Fux Capacity app;
-if the family is gone at the next start, LXR draws in Atkinson. A JetBrains family is never
-listed. A family wider than Atkinson is drawn smaller, sized to fit the screens laid out for it. The search
-and the list are fux-capacity/fux-fonts, copied in `sndstation/third_party/fux-fonts/`.
+The manual's address is `LXR_MANUAL_URL` in `sndstation/CMakeLists.txt`, the one place it
+is written. After changing it, run `sndstation/tools/about-qr.py` (it needs `qrencode`) to
+write `sndstation/src/AboutQr.hpp`, the QR's modules. The `lxr-about-qr` test stops when
+the two differ, or when the header is not a QR's shape.
 
 The tests drive the app without a screen or a device: the engine bridge (commands, the
 view, saving, a session's round trip, every sound parameter on a page), the buttons
-through to the instrument, every screen drawn headless (`lxr --shots DIR`),
-and the refusal to start without those faces.
+through to the instrument, projects (save, load, rename, delete, the starter set), every
+screen drawn headless (`lxr --shots DIR`), the refusal to start without its typefaces,
+the ABOUT QR, and this manual (`lxr-docs`, below).
+
+### The pictures
+
+The pictures here are `sndstation/docs/shots/lxr-<screen>.png`, written by
+`sndstation/tools/docs-shots.sh [BUILD_DIR]` from a build's `lxr --shots` with a fresh
+home folder, so they show a new session with the starter set and nobody's projects or
+fonts. They are made on Linux arm64, as the package is, so the Font list shows what a
+handheld has. The `lxr-docs` test stops when a screen the app draws has no picture, a
+picture is not shown in this section, or two screens share a heading.
 
 ## License
 

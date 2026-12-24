@@ -99,6 +99,10 @@ if (LXR_SNDSTATION_TESTS)
     if (Python3_FOUND)
         add_test(NAME lxr-about-qr COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/tools/about-qr.py --check)
     endif()
+    # every screen the app draws has its picture in docs/shots/ and its section in the
+    # manual, native/README.md
+    add_test(NAME lxr-docs
+            COMMAND ${CMAKE_COMMAND} -DSRC=${CMAKE_CURRENT_SOURCE_DIR} -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/docs.cmake)
     # without its faces the app refuses to start, rather than draw in another face
     add_test(NAME lxr-no-fonts
             COMMAND ${CMAKE_COMMAND} -DAPP=$<TARGET_FILE:lxr> -DDIR=${CMAKE_CURRENT_BINARY_DIR}/no-fonts
