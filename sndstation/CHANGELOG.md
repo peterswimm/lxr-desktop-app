@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Packaging: the old-name transitional packages lxr and lxr-sndstation are no longer built; install toilville-sndstation-lxr.
+
 ## 0.2.0-beta.5 (2026-12-23)
 
 The package is `toilville-sndstation-lxr` 0.2.0~beta.5-1.

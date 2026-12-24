@@ -190,9 +190,9 @@ included. It needs sndstation 0.15.1 or later on the handheld. Copy it there and
 it with `sudo apt install ./lxr_*_arm64.deb`.
 
 Up to 0.2.0~beta.2 the package and binary were called `lxr-sndstation`. From 0.2.0~beta.3 they
-are `lxr` (`/usr/bin/lxr`, `/usr/share/lxr/`); the same run of `make-deb.sh` also writes an empty
-`lxr-sndstation_<version>_all.deb`, a transitional package (hidden from the launcher's package
-lists) that makes a unit with the old name take `lxr` on its next update. The settings and
+are `lxr` (`/usr/bin/lxr`, `/usr/share/lxr/`); the package replaces the old name, so a unit
+that has `lxr-sndstation` takes `lxr` on its next update, and no package is built under
+the old name. The settings and
 sessions were already in `~/.config/lxr/`, so nothing moves.
 
 | Screen | |
