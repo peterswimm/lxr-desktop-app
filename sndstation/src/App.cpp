@@ -1404,9 +1404,8 @@ void App::drawAbout(SDL_Renderer* r) {
 	cy += su(24);
 	std::string url = aboutqr::kUrl;
 	if (url.rfind("https://", 0) == 0) url = url.substr(8);
-	size_t cut = url.find("/blob/");   // the repository, not the file in it
-	if (cut == std::string::npos) cut = url.find("/tree/");
-	gfx::textMid(r, Font::Small, fit(Font::Small, url.substr(0, cut), qrSide + su(16)), cx, cy, txt2, 0);
+	if (!url.empty() && url.back() == '/') url.pop_back();
+	gfx::textMid(r, Font::Small, fit(Font::Small, url, qrSide + su(16)), cx, cy, txt2, 0);
 }
 
 } // namespace lxrapp
