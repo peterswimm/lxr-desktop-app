@@ -1,5 +1,9 @@
 #include "App.hpp"
 
+#include "AboutQr.hpp"
+
+#include <sndstation/sysinfo.h>
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -100,6 +104,7 @@ const char* App::screenName(Screen s) {
 	case Screen::Sound: return "SOUND";
 	case Screen::Patterns: return "PATTERN";
 	case Screen::Project: return "PROJECT";
+	case Screen::About: return "ABOUT";
 	default: return "";
 	}
 }
@@ -847,6 +852,7 @@ void App::draw(SDL_Renderer* r) {
 	case Screen::Sound: drawSound(r); break;
 	case Screen::Patterns: drawPatterns(r); break;
 	case Screen::Project: drawProject(r); break;
+	case Screen::About: drawAbout(r); break;
 	default: break;
 	}
 	drawHeader(r);
@@ -1313,6 +1319,94 @@ void App::drawProject(SDL_Renderer* r) {
 	y += su(10);
 	line("Hold " + std::string(pad::label(pad::Menu)) + " to quit,", txt2);
 	line(std::string("or hold ") + pad::label(pad::Select) + ", then " + pad::label(pad::Start) + ".", txt2);
+}
+
+} // namespace lxrapp
+
+namespace lxrapp {
+
+// ABOUT: what this is, the unit it runs on (the board, the SoC, the unit's id and the
+// battery, from the platform's sysinfo, as the launcher's ABOUT reads them) and the
+// manual's QR. The unit's facts are read the first time the screen is drawn; the
+// battery every five seconds.
+void App::drawAbout(SDL_Renderer* r) {
+	using namespace theme;
+	namespace sf = sndstation::sysfacts;
+	struct Facts {
+		std::string board, soc, unit;
+	};
+	static const Facts facts = [] {
+		Facts f;
+		f.board = sf::boardModel();
+		f.soc = sf::socName();
+		const sf::UnitId& u = sf::unitId();
+		f.unit = u.ok ? u.id : "";
+		return f;
+	}();
+	static sf::Battery battery;
+	static uint32_t batteryAt = 0;
+	static bool batteryRead = false;
+	if (!batteryRead || now_ - batteryAt >= 5000) {
+		battery = sf::readBattery("");
+		batteryAt = now_;
+		batteryRead = true;
+	}
+
+	const int top = HUD_H + su(14);
+	const int qrSide = std::min(SCREEN_H - HUD_H - FOOTER_H - su(76), SCREEN_W * 2 / 5);
+	const int qrX = SCREEN_W - su(16) - qrSide;
+	const int x = su(16);
+	const int maxW = qrX - su(24) - x;
+	int y = top + su(10);
+	auto heading = [&](const char* s) {
+		gfx::textMid(r, Font::Small, s, x, y, txt2);
+		y += su(24);
+	};
+	const int labelW = su(96);
+	auto row = [&](const char* k, const std::string& v, SDL_Color c) {
+		gfx::textMid(r, Font::Small, k, x, y, txt2);
+		gfx::textMid(r, Font::Small, fit(Font::Small, v.empty() ? "-" : v, maxW - labelW), x + labelW, y, c);
+		y += su(22);
+	};
+	heading("LXR");
+	row("Version", LXR_VERSION, txt0);
+	row("Sound", "the LXR V2 drum machine's engine", txt1);
+	row("", "and sequencer, as in the plugins", txt1);
+	row("License", "GPL-3.0; fonts SIL OFL 1.1", txt1);
+	row("", "LXR is Erica Synths' name", txt2);
+	y += su(10);
+	heading("THIS UNIT");
+	row("Board", facts.board, txt1);
+	row("SoC", facts.soc, txt1);
+	row("Unit id", facts.unit, txt1);
+	std::string bat = "none";
+	if (battery.present) {
+		bat = battery.percent >= 0 ? std::to_string(battery.percent) + "%" : "present";
+		if (battery.state == sf::Battery::Charging) bat += ", charging";
+		else if (battery.state == sf::Battery::Full) bat += ", full";
+	}
+	row("Battery", bat, txt1);
+
+	// the manual's QR (tools/about-qr.py): each module a square of whole pixels, on
+	// white with the standard four-module quiet zone, centred in its square
+	const int n = aboutqr::kSize;
+	const int k = std::max(1, qrSide / (n + 8));
+	const int side = (n + 8) * k;
+	const int qx = qrX + (qrSide - side) / 2, qy = top + su(10) + (qrSide - side) / 2;
+	gfx::fillRect(r, {qx, qy, side, side}, SDL_Color{255, 255, 255, 255});
+	for (int i = 0; i < n; i++)
+		for (int j = 0; j < n; j++)
+			if (aboutqr::kRows[i][j] == '#')
+				gfx::fillRect(r, {qx + (4 + j) * k, qy + (4 + i) * k, k, k}, SDL_Color{0, 0, 0, 255});
+	const int cx = qrX + qrSide / 2;
+	int cy = top + su(10) + qrSide + su(16);
+	gfx::textMid(r, Font::LabelBold, "MANUAL", cx, cy, txt0, 0);
+	cy += su(24);
+	std::string url = aboutqr::kUrl;
+	if (url.rfind("https://", 0) == 0) url = url.substr(8);
+	size_t cut = url.find("/blob/");   // the repository, not the file in it
+	if (cut == std::string::npos) cut = url.find("/tree/");
+	gfx::textMid(r, Font::Small, fit(Font::Small, url.substr(0, cut), qrSide + su(16)), cx, cy, txt2, 0);
 }
 
 } // namespace lxrapp

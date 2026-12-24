@@ -120,7 +120,7 @@ jobs=$(nproc 2>/dev/null || echo 2)
 run() { if [ "$quiet" = 1 ]; then "$@" >/dev/null; else "$@"; fi; }
 step "building $PKG $full against sndstation $plat_version (for $needs and later) in $build_dir/"
 run cmake -S . -B "$build_dir" -DCMAKE_BUILD_TYPE=Release -DSNDSTATION_DIR="$sndstation_dir" \
-    -DLXR_SNDSTATION_TESTS="$([ "$tests" = 1 ] && echo ON || echo OFF)"
+    -DLXR_PACKAGE_VERSION="$full" -DLXR_SNDSTATION_TESTS="$([ "$tests" = 1 ] && echo ON || echo OFF)"
 run cmake --build "$build_dir" -j"$jobs"
 step "building the CLAP plugin in $build_dir/clap/"
 run cmake -S ../native -B "$build_dir/clap" -DCMAKE_BUILD_TYPE=Release -DLXR_PLUGIN_FORMATS=CLAP \
