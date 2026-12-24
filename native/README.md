@@ -104,6 +104,48 @@ to Aux off Main.
 voice, 1-7) and pattern changes (program change on channel 8) go to the plugin's MIDI
 output.
 
+## What a host sees
+
+**The plugin.** LXR (`io.github.peterswimm.lxr`), by Fux Capacity, the version of the build
+(the package's, when `make-deb.sh` builds it), with LXR's page on the Fux Capacity site,
+<https://fuxcapacity.com/lxr/>, as its URL and manual. It has no GUI of its own: the
+parameters, the remote-controls pages and the presets below are how a host without a
+screen for it, a handheld's launcher among them, plays it. It says its license (GPL-3.0-only,
+`clap.license`). The vendor is "Fux Capacity", the name the site and the apps' texts use.
+
+**Parameters.** Each is named `Module/Param`, with its module set to `Module`, so a host
+that shows only the name still shows the group: `Drum1/Wave`, `Snare/Filter Type`,
+`FX/Mix`, `Sequencer/Tempo (own clock)`, `Sequencer/Step/On`, `Global/Note Input`. The
+ids are the same as ever, so saved projects and automation still find their parameters.
+
+**Remote controls.** 58 pages of up to eight controls, in the grouping of the handheld
+app's SOUND screen (see [SOUND](#sound)); every sound parameter is on one.
+
+| Section | Pages |
+|---|---|
+| Drum 1, Drum 2, Drum 3 | OSC, AEG, MOD, FM, TRANS, FILTER, LFO, MIX |
+| Snare | OSC, AEG, MOD, TRANS, FILTER, LFO, MIX |
+| Cymbal, Hihat | OSC, AEG, MOD, FM, TRANS, FILTER, LFO, MIX |
+| FX bus | FX (type, out, dry/wet), Drive, RingMod, Comp, Delay (each with its own four or five controls), KIT (the kit-wide sample rate) |
+| Sequencer | Transport (tempo, play, pattern, shuffle, record), Mutes (the seven voices), Step (the step editor), Locks (the step's two parameter locks, track length, Euclid) |
+| Settings | Sequencer Clock, Note Input, Outputs, Sequencer MIDI Out: how it is played, not what is played |
+
+**Presets.** Six, in the plugin itself (preset discovery, loaded through `clap.preset-load`),
+each naming the plugin: *Init Kit*, the init kit with empty patterns, and the starter set
+the handheld app starts with, on the init kit: *Starter Set* (all sixteen patterns, 120
+BPM), and *House* (124), *Techno* (132), *Breakbeat* (136) and *Electro* (124), four
+patterns each in 1-4. A preset is a whole state, so loading one puts the init kit back
+and replaces the patterns; the host's own settings (Sequencer Clock, Play, Note Input,
+Outputs, MIDI Out) stay as they were. The port has no other sounds to offer: the
+firmware's kits are files on its SD card and none ships with it.
+
+**On a handheld.** A host that has hardware answers `clap.embedded-hardware/2`; an ordinary
+host answers null. LXR then logs which unit it is on, and takes nothing of its controls or
+screen: it does not ask for the extension's events, claims no display and sends no
+outputs, so it does not list the `embedded-hardware` feature. The extension's header, and
+`clap.license`'s, are copies of the drafts' in `native/third_party/clap-draft/`, since the
+CLAP headers clap-wrapper brings are 1.2.10.
+
 ## How it works
 
 ```
@@ -156,11 +198,15 @@ node rnbo/test/seqref.mjs --native    # sequencer vs firmware events, 35 scenari
 The host test loads `LXR.clap`, programs steps through the step editor, plays with a
 host transport (start, a loop, stop) and with the plugin's own clock, and checks the
 timing of the MIDI out against the beat, live notes, and that the state survives a save
-and load into a second instance. `--native` makes the firmware comparisons translate
+and load into a second instance. It also checks what a host sees ([above](#what-a-host-sees)):
+the descriptor, every parameter's `Module/Param` name, that every remote-controls page names
+real parameters and every sound parameter is on one, that each preset names the plugin and
+loads, and the license. `--native` makes the firmware comparisons translate
 and compile the C++ (with `g++`, or `$CXX`) and run it instead of the JavaScript
 translation of the codebox.
 
-The plugins also pass [clap-validator](https://github.com/free-audio/clap-validator)
+The CLAP rates 100 at `--level conformant` in sndstation's `sndstation-clapcheck` (all
+eight strict checks, 58 pages, 6 presets). The plugins also pass [clap-validator](https://github.com/free-audio/clap-validator)
 (all tests; the skipped ones are for extensions the plugin doesn't have) and the
 VST3 SDK's validator (47 of 47 tests).
 
