@@ -1,7 +1,5 @@
 #include "Starter.hpp"
 
-#include "Session.hpp"
-
 namespace lxrapp {
 
 namespace {
@@ -120,14 +118,6 @@ void writeStarterPattern(lxr::LxrInstrument& in, int i, int slot) {
 		if (len != 16) s.setTrackLengthOf(slot, t, len);
 	}
 	s.setPatShuffle(slot, g.shuffle);
-}
-
-std::unique_ptr<lxr::LxrInstrument> starterInstrument(const StarterProject& p) {
-	auto in = std::make_unique<lxr::LxrInstrument>();
-	for (int k = 0; k < p.count; k++) writeStarterPattern(*in, p.first + k, k);
-	in->setParam(lxr::kIdBpm, p.bpm);
-	applyAppSettings(*in);
-	return in;
 }
 
 } // namespace lxrapp
