@@ -42,6 +42,8 @@ public:
 	const std::vector<Voice>& voices() const { return voices_; }
 	// the FX voice's first page for an FX type (0 Off ... 4 Delay)
 	const Page& fxPage(int type) const { return fx_[type < 0 || type > 4 ? 0 : type]; }
+	// all five, by FX type (a host that shows every page at once, as the plugin's remote controls do)
+	const std::vector<Page>& fxPages() const { return fx_; }
 
 private:
 	std::vector<Voice> voices_;

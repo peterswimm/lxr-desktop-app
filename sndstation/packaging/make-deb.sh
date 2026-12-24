@@ -123,7 +123,7 @@ run cmake -S . -B "$build_dir" -DCMAKE_BUILD_TYPE=Release -DSNDSTATION_DIR="$snd
     -DLXR_PACKAGE_VERSION="$full" -DLXR_SNDSTATION_TESTS="$([ "$tests" = 1 ] && echo ON || echo OFF)"
 run cmake --build "$build_dir" -j"$jobs"
 step "building the CLAP plugin in $build_dir/clap/"
-run cmake -S ../native -B "$build_dir/clap" -DCMAKE_BUILD_TYPE=Release -DLXR_PLUGIN_FORMATS=CLAP \
+run cmake -S ../native -B "$build_dir/clap" -DCMAKE_BUILD_TYPE=Release -DLXR_PLUGIN_FORMATS=CLAP -DLXR_PLUGIN_VERSION="$version" \
     ${CLAP_WRAPPER_ROOT:+-DCLAP_WRAPPER_ROOT="$CLAP_WRAPPER_ROOT"} \
     -DLXR_TESTS="$([ "$tests" = 1 ] && echo ON || echo OFF)"
 run cmake --build "$build_dir/clap" -j"$jobs" --target lxr_clap $([ "$tests" = 1 ] && echo lxr_clap_test)

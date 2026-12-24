@@ -26,6 +26,14 @@ void starterSet(lxr::LxrInstrument& in) {
 	for (int i = 0; i < kStarterPatterns; i++) writeStarterPattern(in, i, i);
 }
 
+std::unique_ptr<lxr::LxrInstrument> starterInstrument(const StarterProject& p) {
+	auto in = std::make_unique<lxr::LxrInstrument>();
+	for (int k = 0; k < p.count; k++) writeStarterPattern(*in, p.first + k, k);
+	in->setParam(lxr::kIdBpm, p.bpm);
+	applyAppSettings(*in);
+	return in;
+}
+
 std::unique_ptr<lxr::LxrInstrument> freshInstrument() { return starterInstrument(starterProjects()[0]); }
 
 bool loadSession(const std::string& path, lxr::LxrInstrument& in, std::string* why) {
