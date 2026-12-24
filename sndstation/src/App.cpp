@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <vector>
 
 namespace lxrapp {
@@ -49,8 +50,10 @@ const uint32_t kProjectParams[] = {lxr::kIdBpm, lxr::kIdShuffle, lxr::kIdRecord,
                                    lxr::kIdMidiOut};
 const char* const kProjectLabels[] = {"Tempo", "Shuffle", "Record", "MIDI note input", "MIDI out"};
 constexpr int kNumProjectParams = 5;
-const char* const kProjectActions[] = {"Save now", "Font", "New session"};
-constexpr int kProjectRows = kNumProjectParams + 3;
+// the actions after the parameters, in this order
+enum ProjectAction { kLoad, kSaveAs, kSaveNow, kFont, kNewSession, kNumProjectActions };
+const char* const kProjectActions[] = {"Load", "Save as", "Save now", "Font", "New session"};
+constexpr int kProjectRows = kNumProjectParams + kNumProjectActions;
 
 std::string noteName(int n) {
 	static const char* const names[] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
@@ -303,6 +306,8 @@ void App::event(const pad::Event& e, const pad::State& st) {
 			menuHeld_ = false;
 			if (tap) {
 				if (fontPicker_.isOpen()) fontPicker_.close();
+				else if (projects_.isOpen()) projects_.close();
+				else if (naming_ != Naming::None) naming_ = Naming::None;
 				else home_.tap();
 			}
 		}
@@ -326,6 +331,7 @@ void App::event(const pad::Event& e, const pad::State& st) {
 		}
 		return;
 	}
+	if (overlayEvent(e)) return;
 	// The home menu, while open, takes the presses: Up and Down, A does the row, B closes
 	if (home_.open() && e.pressed) {
 		const HomeMenu::Key k = e.b == Up ? HomeMenu::Up : e.b == Down ? HomeMenu::Down
@@ -659,12 +665,17 @@ void App::projectEvent(const pad::Event& e, bool a, bool b) {
 			const lxr::ParamDef* d = def(id);
 			if (b && d) setValue(id, d->def);
 			else if (d && d->max - d->min == 1) setValue(id, value(id) != 0 ? d->min : d->max);
-		} else if (projectRow_ == kNumProjectParams) {
-			saveAsked_ = true;
-		} else if (projectRow_ == kNumProjectParams + 1) {
-			openFontPicker();
-		} else if (confirm("reset", "Press A again: a new session, the init kit and empty patterns")) {
-			resetAsked_ = true;
+		} else {
+			switch (projectRow_ - kNumProjectParams) {
+			case kLoad: openProjectList(); break;
+			case kSaveAs: openSaveAs(); break;
+			case kSaveNow: saveAsked_ = true; break;
+			case kFont: openFontPicker(); break;
+			case kNewSession:
+				if (confirm("reset", "Press A again: a new untitled session, with the starter set"))
+					resetAsked_ = true;
+				break;
+			}
 		}
 		return;
 	case Up:
@@ -689,6 +700,121 @@ void App::openFontPicker() {
 	std::vector<std::string> dirs{fux::fonts::userDir()};
 	for (const auto& d : fux::fonts::systemDirs()) dirs.push_back(d);
 	fontPicker_.open(fux::fonts::scan(dirs, atkinson_), fux::fonts::loadChoice());
+}
+
+// ---------------------------------------------------------------- projects
+void App::openProjectList() { projects_.open(listProjects(info_.untitled, info_.file), info_.file); }
+
+void App::openSaveAs() {
+	sndstation::Keyboard::Options o;
+	o.maxLen = kProjectNameMax;
+	o.okLabel = "SAVE";
+	o.layout = sndstation::Keyboard::Layout::Name;
+	// a project's own name to start from; none for the untitled session or a starter's
+	const std::string now = info_.file == info_.untitled ? "" : projectName(info_.file, info_.untitled);
+	nameKb_.open(o, validProjectName(now) ? now : "");
+	naming_ = Naming::SaveAs;
+}
+
+void App::openRename(const ProjectEntry& p) {
+	sndstation::Keyboard::Options o;
+	o.maxLen = kProjectNameMax;
+	o.okLabel = "RENAME";
+	o.layout = sndstation::Keyboard::Layout::Name;
+	nameKb_.open(o, p.name);
+	renameFrom_ = p;
+	naming_ = Naming::Rename;
+}
+
+void App::opened(const std::string& path) {
+	info_.file = path;
+	unsaved_ = false;
+	saveFailed_ = false;
+	savedAt_ = now_;
+	pending_.clear();
+	copyPattern_ = copyTrack_ = copyTrackPattern_ = -1;
+}
+
+// What Save as, or Rename, would do with the name typed so far, under the keys; `ok`
+// when it may. Save as may replace another project; a rename may not.
+std::string App::saveAsStatus(bool* ok) const {
+	std::string why;
+	*ok = validProjectName(nameKb_.text(), &why);
+	if (!*ok) return why;
+	const std::string name = trimName(nameKb_.text());
+	std::error_code ec;
+	const bool renaming = naming_ == Naming::Rename;
+	const std::string self = renaming ? renameFrom_.path : info_.file;
+	const bool taken = projectPath(name) != self && std::filesystem::exists(projectPath(name), ec) &&
+	                   !std::filesystem::equivalent(projectPath(name), self, ec);
+	if (taken && renaming) {
+		*ok = false;
+		return "There is a project " + name;
+	}
+	if (taken) return "There is a project " + name + ": SAVE replaces it";
+	return renaming ? "Renamed " + name : "Saved in your projects as " + name;
+}
+
+// The Load list and the Save as keys, while open, take the pad. True when one did.
+bool App::overlayEvent(const pad::Event& e) {
+	using namespace pad;
+	if (projects_.isOpen()) {
+		if (!e.pressed) return true;
+		const ProjectList::Key k = e.b == Up ? ProjectList::Up : e.b == Down ? ProjectList::Down
+		                         : e.b == East ? ProjectList::Do : e.b == South ? ProjectList::Back
+		                         : ProjectList::Key(-1);
+		// X renames and Y deletes one's own project; not the untitled session or a starter
+		if ((e.b == North || e.b == West) && !e.repeat) {
+			const ProjectEntry& p = projects_.chosen();
+			if (p.kind != ProjectEntry::Own) {
+				toast(p.kind == ProjectEntry::Starter ? "A starter is read only"
+				      : e.b == North                ? "Save as names the untitled session"
+				                                    : "The untitled session stays");
+			} else if (e.b == North) {
+				projects_.close();
+				openRename(p);
+			} else if (p.path == info_.file) {
+				toast(p.name + " is open: load another first");
+			} else if (confirm("delete:" + p.path, "Press " + std::string(label(West)) + " again to delete " + p.name)) {
+				std::string why;
+				const int row = projects_.row();
+				if (deleteProject(p.path, &why)) toast("Deleted " + p.name);
+				else toast("Could not delete " + p.name + ": " + why);
+				openProjectList();
+				projects_.moveTo(row);
+			}
+			return true;
+		}
+		if (k < 0 || (e.repeat && k != ProjectList::Up && k != ProjectList::Down)) return true;
+		if (projects_.key(k) == ProjectList::Chose) {
+			const ProjectEntry& p = projects_.chosen();
+			if (!p.path.empty() && p.path == info_.file) toast(p.name + " is open");
+			else projectAsk_ = {ProjectRequest::Open, p, ""};
+		}
+		return true;
+	}
+	if (naming_ != Naming::None) {
+		if (!e.pressed) return true;
+		switch (nameKb_.event(e)) {
+		case sndstation::Keyboard::Result::Cancel: naming_ = Naming::None; break;
+		case sndstation::Keyboard::Result::Done: {
+			bool ok = false;
+			const std::string status = saveAsStatus(&ok);
+			if (!ok) {
+				toast(status);
+				break;
+			}
+			const std::string name = trimName(nameKb_.text());
+			if (naming_ == Naming::Rename) projectAsk_ = {ProjectRequest::Rename, renameFrom_, name};
+			else projectAsk_ = {ProjectRequest::SaveAs, {}, name};
+			naming_ = Naming::None;
+			break;
+		}
+		default: break;
+		}
+		return true;
+	}
+	return false;
 }
 
 // ---------------------------------------------------------------- frame
@@ -724,6 +850,8 @@ void App::draw(SDL_Renderer* r) {
 	default: break;
 	}
 	drawHeader(r);
+	if (projects_.isOpen()) drawProjectList(r);
+	if (naming_ != Naming::None) drawSaveAs(r);
 	drawFooter(r);
 	if (home_.open()) drawHome(r);
 	fontPicker_.draw(r);
@@ -743,6 +871,46 @@ void App::drawHome(SDL_Renderer* r) {
 		gfx::disc(r, float(su(132)), float(y + (pitch - su(4)) / 2), float(su(on ? 9 : 5)), on ? accL : txt2);
 		gfx::textMid(r, gfx::Font::Label, HomeMenu::label(i), su(152), y + (pitch - su(4)) / 2, on ? txt0 : txt1);
 	}
+}
+
+// PROJECT's Load list, over the screen between the header and the footer: the untitled
+// session, the person's projects, then the starters, the open one marked.
+void App::drawProjectList(SDL_Renderer* r) {
+	using namespace theme;
+	const int y0 = HUD_H, h = SCREEN_H - HUD_H - FOOTER_H;
+	gfx::fillRect(r, {0, y0, SCREEN_W, h}, bg0);
+	gfx::textMid(r, Font::LabelBold, "LOAD A PROJECT", su(24), y0 + su(22), txt2);
+	const int pitch = su(36), x = su(24), w = SCREEN_W - su(48);
+	int y = y0 + su(42);
+	const int last = std::min(projects_.count(), projects_.top() + ProjectList::kRows);
+	for (int i = projects_.top(); i < last; ++i, y += pitch) {
+		const ProjectEntry& p = projects_.at(i);
+		const bool on = i == projects_.row();
+		const bool isOpen = !p.path.empty() && p.path == projects_.openPath();
+		gfx::fillRect(r, {x, y, w, pitch - su(4)}, on ? bg2 : bg1);
+		const int cy = y + (pitch - su(4)) / 2;
+		gfx::disc(r, float(x + su(18)), float(cy), float(su(on ? 8 : 4)), isOpen ? accL : on ? txt0 : txt2);
+		const char* tag = isOpen ? "open" : p.kind == ProjectEntry::Starter ? "starter, read only" : "";
+		const int tw = *tag ? gfx::textWidth(Font::Small, tag) + su(16) : 0;
+		gfx::textMid(r, Font::Label, fit(Font::Label, p.name, w - su(48) - tw), x + su(36), cy, on ? txt0 : txt1);
+		if (*tag) gfx::textMid(r, Font::Small, tag, x + w - su(12), cy, isOpen ? accL : txt2, 1);
+	}
+	if (projects_.count() > ProjectList::kRows) {
+		const std::string more = std::to_string(projects_.row() + 1) + " of " + std::to_string(projects_.count());
+		gfx::textMid(r, Font::Small, more, SCREEN_W - su(24), y0 + su(22), txt2, 1);
+	}
+}
+
+// Save as: the name typed with the SDK's keys, and what saving it would do.
+void App::drawSaveAs(SDL_Renderer* r) {
+	using namespace theme;
+	const int y0 = HUD_H, h = SCREEN_H - HUD_H - FOOTER_H;
+	gfx::fillRect(r, {0, y0, SCREEN_W, h}, bg0);
+	const std::string title = naming_ == Naming::Rename ? "RENAME " + renameFrom_.name : "SAVE AS";
+	gfx::textMid(r, Font::LabelBold, fit(Font::LabelBold, title, SCREEN_W - su(48)), su(24), y0 + su(20), txt2);
+	bool ok = false;
+	const std::string status = saveAsStatus(&ok);
+	nameKb_.render(r, {su(16), y0 + su(36), SCREEN_W - su(32), h - su(44)}, status, ok);
 }
 
 void App::drawHeader(SDL_Renderer* r) {
@@ -798,7 +966,10 @@ void App::drawFooter(SDL_Renderer* r) {
 	const std::string edit = a + "+D-pad ";
 	const std::string reset = b + "+" + a + " ";
 	std::vector<std::string> items = {std::string(label(Select)) + "+L/R screen"};
-	switch (screen_) {
+	if (projects_.isOpen())
+		items = {item(East, "open"), item(South, "back"), item(North, "rename"), item(West, "delete"), "Up/Down move"};
+	else if (naming_ != Naming::None) items = {nameKb_.keyHint()};
+	else switch (screen_) {
 	case Screen::Seq:
 		items.push_back(item(East, "step"));
 		items.push_back(edit + "velocity");
@@ -987,7 +1158,8 @@ void App::drawRows(SDL_Renderer* r, int x, int y, int w, const char* title, int 
 			} else {
 				label = kProjectActions[row - kNumProjectParams];
 				action = true;
-				if (row == kNumProjectParams + 1) val = fontName_;
+				if (row == kNumProjectParams + kLoad) val = projectName(info_.file, info_.untitled);
+				if (row == kNumProjectParams + kFont) val = fontName_;
 			}
 		}
 		const int cy = ry + rowH / 2 - su(1);
@@ -1107,7 +1279,7 @@ void App::drawProject(SDL_Renderer* r) {
 	using namespace theme;
 	const int top = HUD_H + su(14);
 	const int colW = (SCREEN_W - su(16) * 3) / 2;
-	drawRows(r, su(16), top + su(10), colW, "SESSION", 0, kProjectRows);
+	drawRows(r, su(16), top + su(10), colW, "PROJECT", 0, kProjectRows);
 
 	const int x = su(16) * 2 + colW;
 	int y = top + su(10);

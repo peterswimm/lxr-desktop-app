@@ -2,9 +2,10 @@
 // port as the CLAP/VST3 plugins, native/core) as a handheld app.
 //
 //   lxr                 run it (in a sndstation session, the launcher
-//                                  starts it, and it returns there on quit)
-//   lxr --session FILE  play and save FILE instead of ~/.config/lxr/session.lxr
-//   lxr --new           start from the init kit and the demo pattern
+//                                  starts it, and it returns there on quit), on the
+//                                  project open at the last quit (Projects.hpp)
+//   lxr --session FILE  play and save FILE instead
+//   lxr --new           start from the init kit and the starter set
 //   lxr --res WxH       force the window size (development)
 //   lxr --shots DIR     headless: draw every screen to DIR/lxr-<screen>.bmp, exit
 //   lxr --rt-...        the audio thread's scheduling (sndstation docs/rt-bench.md)
@@ -16,6 +17,7 @@
 #include <chrono>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
 #include <string>
 #include <thread>
 #include <vector>
@@ -23,14 +25,14 @@
 #include "App.hpp"
 #include "Engine.hpp"
 #include "Fonts.hpp"
+#include "Projects.hpp"
+#include "Saver.hpp"
 #include "Session.hpp"
 
 using namespace sndstation;
 using namespace lxrapp;
 
 namespace {
-
-constexpr uint32_t kAutosaveMs = 30000;
 
 void render(void* user, float* out, int frames) { static_cast<Engine*>(user)->render(out, frames); }
 void rateMoved(void* user, int rate) { static_cast<Engine*>(user)->setSampleRate(rate); }
@@ -137,14 +139,32 @@ int shots(Engine& engine, App& app, Window& win, const std::string& dir) {
 		app.event({pad::Menu, true}, st);   // and closed again
 		app.event({pad::Menu, false}, st);
 	}
-	// The Font list, as PROJECT's Font row opens it.
+	// The Font list, as PROJECT's Font row opens it; then PROJECT's Load list and its
+	// Save as, a name typed. A Menu tap closes each.
+	auto shot = [&](const char* name) {
+		app.draw(win.renderer);
+		const std::string path = dir + "/lxr-" + name + ".bmp";
+		const bool saved = win.saveBMP(path);
+		std::printf("%s %s\n", saved ? "shot:" : "could not write", path.c_str());
+		ok = ok && saved;
+	};
+	auto closeIt = [&] {
+		pad::State st;
+		app.event({pad::Menu, true}, st);
+		app.event({pad::Menu, false}, st);
+	};
 	app.setScreen(Screen::Project);
 	app.openFontPicker();
-	app.draw(win.renderer);
-	const std::string path = dir + "/lxr-font.bmp";
-	const bool saved = win.saveBMP(path);
-	std::printf("%s %s\n", saved ? "shot:" : "could not write", path.c_str());
-	return ok && saved ? 0 : 1;
+	shot("font");
+	closeIt();
+	app.openProjectList();
+	shot("projects");
+	closeIt();
+	app.openSaveAs();
+	app.nameKeyboard().setText("FRIDAY JAM");
+	shot("save-as");
+	closeIt();
+	return ok ? 0 : 1;
 }
 
 } // namespace
@@ -167,7 +187,14 @@ int main(int argc, char** argv) {
 		}
 	}
 	wo.headless = !shotsDir.empty();
-	if (session.empty()) session = appcfg::userPath("session.lxr");
+	// the untitled session, and the project open at the last quit if it is still there
+	const std::string untitled = appcfg::userPath("session.lxr");
+	if (session.empty() && !wo.headless) {
+		session = recallOpenProject();
+		std::error_code ec;
+		if (!session.empty() && !std::filesystem::is_regular_file(session, ec)) session.clear();
+	}
+	if (session.empty()) session = untitled;
 
 	// Fux Capacity's faces, before the window loads its fonts; never the platform's face instead
 	fux::fonts::Faces atkinson;
@@ -189,7 +216,7 @@ int main(int argc, char** argv) {
 	std::string why;
 	if (wo.headless || fresh || !loadSession(session, engine.instrument(), &why)) {
 		if (!wo.headless && !fresh) std::printf("lxr: %s (%s): starting from the init kit\n", session.c_str(), why.c_str());
-		demoPattern(engine.instrument());
+		starterSet(engine.instrument());
 		applyAppSettings(engine.instrument());
 	} else {
 		std::printf("lxr: playing %s\n", session.c_str());
@@ -198,6 +225,7 @@ int main(int argc, char** argv) {
 	App app(engine);
 	app.setFonts(atkinson, fontUsed);
 	app.info().file = session;
+	app.info().untitled = untitled;
 	if (wo.headless) return shots(engine, app, win, shotsDir);
 
 	AudioOut out;
@@ -214,9 +242,9 @@ int main(int argc, char** argv) {
 	app.info().midi = midi::tierName(midi::tier());
 	MidiOut midiOut(engine);
 
+	Saver saver(engine, app, session, untitled);
 	pad::State st;
-	uint32_t lastSave = SDL_GetTicks(), lastInfo = 0;
-	bool saving = false;
+	uint32_t lastInfo = 0;
 	for (bool running = true; running;) {
 		SDL_Event e;
 		while (SDL_PollEvent(&e)) {
@@ -229,22 +257,7 @@ int main(int argc, char** argv) {
 		app.frame(now);
 		if (app.wantsQuit()) running = false;
 
-		// saving: the audio thread copies the state, this thread writes it
-		if (!saving && (app.takeSaveRequest() || (app.unsaved() && now - lastSave >= kAutosaveMs)))
-			saving = engine.requestSave();
-		std::string text;
-		if (saving && engine.takeSave(text)) {
-			saving = false;
-			lastSave = now;
-			std::string err;
-			const bool ok = writeSession(session, text, &err);
-			app.saved(ok);
-			if (!ok) std::fprintf(stderr, "lxr: could not save %s: %s\n", session.c_str(), err.c_str());
-		}
-		if (app.takeResetRequest()) {
-			engine.replace(freshInstrument());
-			app.toast("New session: the init kit");
-		}
+		saver.frame(now);
 
 		midiOut.follow(engine.reader().value(lxr::kIdMidiOut) != 0);
 		if (out.service()) app.info().audio = audioLine(out);
@@ -268,6 +281,7 @@ int main(int argc, char** argv) {
 	out.close();
 	// the audio is closed: the instrument is this thread's again
 	engine.collect();
+	session = saver.session();
 	std::string err;
 	if (writeSession(session, engine.instrument().saveState(), &err)) std::printf("lxr: saved %s\n", session.c_str());
 	else std::fprintf(stderr, "lxr: could not save %s: %s\n", session.c_str(), err.c_str());
