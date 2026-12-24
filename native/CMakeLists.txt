@@ -14,7 +14,7 @@ if (APPLE)
     set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING "Universal binary")
 endif()
 
-project(lxr VERSION 0.1.0 LANGUAGES C CXX)
+project(lxr VERSION 0.2.1 LANGUAGES C CXX)
 if (APPLE)
     # clap-wrapper's macOS parts, compiled into our targets, are Objective-C++
     enable_language(OBJC)
@@ -35,6 +35,9 @@ endif()
 option(LXR_PLUGINS "Build the CLAP and VST3 plugins" ON)
 option(LXR_TESTS "Build the test driver used by rnbo/test (--native)" ON)
 set(LXR_PLUGIN_FORMATS CLAP VST3 CACHE STRING "Plugin formats (clap-wrapper names)")
+# the version the plugin's descriptor says: LXR's own (sndstation/packaging/make-deb.sh
+# passes the package's)
+set(LXR_PLUGIN_VERSION "${PROJECT_VERSION}" CACHE STRING "The version in the plugin's descriptor")
 
 # The engine emulates the firmware's float32 arithmetic with doubles: no contraction
 # into fused multiply-adds and no fast math, or the sound drifts from the firmware's.
@@ -49,6 +52,12 @@ endif()
 add_library(lxr-core STATIC core/LxrInstrument.cpp)
 target_include_directories(lxr-core PUBLIC core generated)
 target_compile_options(lxr-core PUBLIC ${LXR_FP_FLAGS})
+
+# the parts of the handheld app the plugin shares, so a host sees what the app's screens
+# do: the SOUND screen's pages (remote controls) and the starter set (presets)
+add_library(lxr-app-parts STATIC ../sndstation/src/Pages.cpp ../sndstation/src/Starter.cpp)
+target_include_directories(lxr-app-parts PUBLIC ../sndstation/src)
+target_link_libraries(lxr-app-parts PUBLIC lxr-core)
 
 # regenerate native/generated after editing rnbo/src (the output is committed, so a
 # plain build doesn't need Python)
@@ -89,8 +98,10 @@ if (LXR_PLUGINS)
     add_subdirectory(${CLAP_WRAPPER_ROOT} clap-wrapper EXCLUDE_FROM_ALL)
 
     add_library(lxr-impl STATIC plugin/lxr_clap.cpp)
-    target_link_libraries(lxr-impl PUBLIC lxr-core clap)
-    target_compile_definitions(lxr-impl PRIVATE LXR_VERSION="${PROJECT_VERSION}")
+    target_link_libraries(lxr-impl PUBLIC lxr-core lxr-app-parts clap)
+    # the CLAP headers clap-wrapper brings are 1.2.10: the draft extensions are copies
+    target_include_directories(lxr-impl PRIVATE third_party/clap-draft)
+    target_compile_definitions(lxr-impl PRIVATE LXR_VERSION="${LXR_PLUGIN_VERSION}")
 
     make_clapfirst_plugins(
             TARGET_NAME lxr
@@ -103,7 +114,7 @@ if (LXR_PLUGINS)
             WINDOWS_FOLDER_VST3 TRUE
             PLUGIN_FORMATS ${LXR_PLUGIN_FORMATS}
             ASSET_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/plugins
-            AUV2_MANUFACTURER_NAME "LXR port"
+            AUV2_MANUFACTURER_NAME "Fux Capacity"
             AUV2_MANUFACTURER_CODE "LxrP"
             AUV2_SUBTYPE_CODE "LxrD"
             AUV2_INSTRUMENT_TYPE "aumu"
@@ -113,6 +124,8 @@ if (LXR_PLUGINS)
         enable_testing()
         add_executable(lxr_clap_test test/clap_host_test.cpp)
         target_link_libraries(lxr_clap_test PRIVATE clap ${CMAKE_DL_LIBS})
+        target_include_directories(lxr_clap_test PRIVATE third_party/clap-draft)
+        target_compile_definitions(lxr_clap_test PRIVATE LXR_PLUGIN_VERSION="${LXR_PLUGIN_VERSION}")
         add_dependencies(lxr_clap_test lxr_clap)
         add_test(NAME clap-host COMMAND lxr_clap_test $<TARGET_FILE:lxr_clap>)
     endif()

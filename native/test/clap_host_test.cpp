@@ -4,11 +4,13 @@
 //
 //   lxr_clap_test path/to/LXR.clap
 #include <clap/clap.h>
+#include <clap/ext/draft/license.h>
 #include <dlfcn.h>
 
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -301,6 +303,137 @@ int main(int argc, char** argv) {
 		uint64_t stopped = b.frame;
 		for (int k = 0; k < 200; k++) b.process(-1, false, 0);
 		check(b.noteOns(stopped).empty(), "own clock: stop");
+	}
+	// what a host sees besides the sound: the descriptor, parameter names, remote-controls pages,
+	// presets and the license
+	{
+		const clap_plugin_descriptor_t* d = factory->get_plugin_descriptor(factory, 0);
+		check(!strcmp(d->vendor, "Fux Capacity") && !strcmp(d->url, "https://fuxcapacity.com/lxr/") &&
+		          !strcmp(d->manual_url, "https://fuxcapacity.com/lxr/") && d->description && d->description[0],
+		      "descriptor: vendor, url, manual and description");
+		check(!strcmp(d->version, LXR_PLUGIN_VERSION), "descriptor: the version is the build's");
+		for (const char* const* f = d->features; *f; f++) check(strcmp(*f, "embedded-hardware") != 0, "no embedded-hardware feature");
+
+		Instance a(factory);
+		check(!a.p->get_extension(a.p, CLAP_EXT_GUI), "no GUI");
+		check(!a.p->get_extension(a.p, "clap.embedded-hardware/2"), "an ordinary host gets no embedded hardware");
+
+		std::set<std::string> names;
+		std::set<clap_id> ids;
+		bool named = true;
+		for (uint32_t i = 0; i < a.params->count(a.p); i++) {
+			clap_param_info_t info;
+			a.params->get_info(a.p, i, &info);
+			ids.insert(info.id);
+			names.insert(info.name);
+			std::string n = info.name, m = info.module;
+			if (m.empty() || n.compare(0, m.size() + 1, m + "/") != 0 || n.size() <= m.size() + 1) named = false;
+		}
+		check(named && names.size() == a.params->count(a.p), "every parameter is Module/Param, with its module, and unique");
+
+		auto* rc = static_cast<const clap_plugin_remote_controls_t*>(a.p->get_extension(a.p, CLAP_EXT_REMOTE_CONTROLS));
+		check(rc && rc->count(a.p) == 58, "remote-controls pages");
+		std::set<clap_id> paged, pageIds;
+		bool pagesOk = true;
+		for (uint32_t i = 0; rc && i < rc->count(a.p); i++) {
+			clap_remote_controls_page_t pg;
+			if (!rc->get(a.p, i, &pg) || !pg.section_name[0] || !pg.page_name[0] || !pageIds.insert(pg.page_id).second) pagesOk = false;
+			bool tail = false;
+			for (clap_id id : pg.param_ids) {
+				if (id == CLAP_INVALID_ID) {
+					tail = true;
+					continue;
+				}
+				if (tail || !ids.count(id)) pagesOk = false;
+				paged.insert(id);
+			}
+		}
+		check(pagesOk, "pages: named, unique, every control a real parameter, none after a gap");
+		bool covered = true;
+		for (clap_id id : ids)
+			if (id < 1000 && !paged.count(id)) covered = false;
+		check(covered, "pages: every sound parameter is on one");
+
+		// the presets: the plugin's own, each naming the plugin
+		auto* pf = static_cast<const clap_preset_discovery_factory_t*>(entry->get_factory(CLAP_PRESET_DISCOVERY_FACTORY_ID));
+		check(pf && pf->count(pf) == 1, "preset discovery factory");
+		struct Rx {
+			std::vector<std::string> keys;
+			int plugins = 0, wrongPlugin = 0;
+			bool inPreset = false;
+		} rx;
+		clap_preset_discovery_metadata_receiver_t receiver = {};
+		receiver.receiver_data = &rx;
+		receiver.on_error = [](const clap_preset_discovery_metadata_receiver_t*, int32_t, const char*) {};
+		receiver.begin_preset = [](const clap_preset_discovery_metadata_receiver_t* r, const char* name, const char* key) {
+			static_cast<Rx*>(r->receiver_data)->keys.push_back(key ? key : "");
+			return name != nullptr;
+		};
+		receiver.add_plugin_id = [](const clap_preset_discovery_metadata_receiver_t* r, const clap_universal_plugin_id_t* id) {
+			auto* x = static_cast<Rx*>(r->receiver_data);
+			x->plugins++;
+			if (strcmp(id->abi, "clap") || strcmp(id->id, "io.github.peterswimm.lxr")) x->wrongPlugin++;
+		};
+		receiver.set_soundpack_id = [](const clap_preset_discovery_metadata_receiver_t*, const char*) {};
+		receiver.set_flags = [](const clap_preset_discovery_metadata_receiver_t*, uint32_t) {};
+		receiver.add_creator = [](const clap_preset_discovery_metadata_receiver_t*, const char*) {};
+		receiver.set_description = [](const clap_preset_discovery_metadata_receiver_t*, const char*) {};
+		receiver.set_timestamps = [](const clap_preset_discovery_metadata_receiver_t*, clap_timestamp, clap_timestamp) {};
+		receiver.add_feature = [](const clap_preset_discovery_metadata_receiver_t*, const char*) {};
+		receiver.add_extra_info = [](const clap_preset_discovery_metadata_receiver_t*, const char*, const char*) {};
+		int locations = 0;
+		clap_preset_discovery_indexer_t indexer = {};
+		indexer.clap_version = CLAP_VERSION_INIT;
+		indexer.name = indexer.vendor = indexer.version = "lxr test";
+		indexer.indexer_data = &locations;
+		indexer.declare_filetype = [](const clap_preset_discovery_indexer_t*, const clap_preset_discovery_filetype_t*) { return true; };
+		indexer.declare_location = [](const clap_preset_discovery_indexer_t* i, const clap_preset_discovery_location_t* l) {
+			++*static_cast<int*>(i->indexer_data);
+			return l->kind == CLAP_PRESET_DISCOVERY_LOCATION_PLUGIN && !l->location;
+		};
+		indexer.declare_soundpack = [](const clap_preset_discovery_indexer_t*, const clap_preset_discovery_soundpack_t*) { return true; };
+		indexer.get_extension = [](const clap_preset_discovery_indexer_t*, const char*) -> const void* { return nullptr; };
+		const clap_preset_discovery_provider_descriptor_t* pd = pf ? pf->get_descriptor(pf, 0) : nullptr;
+		const clap_preset_discovery_provider_t* prov = pd ? pf->create(pf, &indexer, pd->id) : nullptr;
+		check(prov && prov->init(prov) && locations == 1, "preset provider declares its location");
+		check(prov && prov->get_metadata(prov, CLAP_PRESET_DISCOVERY_LOCATION_PLUGIN, nullptr, &receiver) &&
+		          rx.keys.size() == 6 && rx.plugins == 6 && rx.wrongPlugin == 0,
+		      "six presets, each naming the plugin");
+		if (prov) prov->destroy(prov);
+
+		auto* pl = static_cast<const clap_plugin_preset_load_t*>(a.p->get_extension(a.p, CLAP_EXT_PRESET_LOAD));
+		check(pl, "preset-load");
+		a.in.param(kSeqMode, 2);  // the host's own setting: a preset leaves it
+		a.process(-1, false, 0);
+		bool loaded = pl != nullptr;
+		for (const std::string& k : rx.keys) loaded = loaded && pl->from_location(a.p, CLAP_PRESET_DISCOVERY_LOCATION_PLUGIN, nullptr, k.c_str());
+		check(loaded, "every preset loads");
+		check(!pl->from_location(a.p, CLAP_PRESET_DISCOVERY_LOCATION_PLUGIN, nullptr, "nothing"), "an unknown load key fails");
+		check(!pl->from_location(a.p, CLAP_PRESET_DISCOVERY_LOCATION_FILE, "/x", nullptr), "a file is not one of its presets");
+		pl->from_location(a.p, CLAP_PRESET_DISCOVERY_LOCATION_PLUGIN, nullptr, "techno");
+		check(a.value(kBpm) == 132 && a.value(kSeqMode) == 2, "techno: 132 BPM, the host's settings kept");
+		Stream techno;
+		a.state->save(a.p, &techno.out);
+		pl->from_location(a.p, CLAP_PRESET_DISCOVERY_LOCATION_PLUGIN, nullptr, "house");
+		Stream house;
+		a.state->save(a.p, &house.out);
+		check(a.value(kBpm) == 124 && house.data != techno.data && house.data.find("pat ") != std::string::npos, "house: 124 BPM and other patterns");
+		pl->from_location(a.p, CLAP_PRESET_DISCOVERY_LOCATION_PLUGIN, nullptr, "init");
+		Stream init;
+		a.state->save(a.p, &init.out);
+		Instance fresh(factory);
+		Stream freshState;
+		fresh.state->save(fresh.p, &freshState.out);
+		fresh.in.param(kSeqMode, 2);
+		fresh.process(-1, false, 0);
+		freshState.data.clear();
+		fresh.state->save(fresh.p, &freshState.out);
+		check(a.value(kBpm) == 120 && init.data == freshState.data, "init kit: a new instance's state");
+
+		auto* lic = static_cast<const clap_plugin_license_t*>(a.p->get_extension(a.p, CLAP_EXT_LICENSE));
+		clap_license_info_t li = {};
+		li.kind = 99;
+		check(lic && lic->get(a.p, &li) && li.kind == CLAP_LICENSE_OPEN_SOURCE && !strcmp(li.name, "GPL-3.0-only"), "license: GPL-3.0-only");
 	}
 	entry->deinit();
 	dlclose(lib);
