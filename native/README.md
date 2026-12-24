@@ -187,14 +187,9 @@ Save as. Each is described below with a picture of it, drawn by the app itself (
 
 ### Install
 
-On a handheld with sndstation 0.19.1 or later (the package says so in its Depends), copy
-the package over and install it:
-
-```
-sudo apt install ./toilville-sndstation-lxr_<version>_arm64.deb
-```
-
-LXR then appears in the launcher's **APPS**. The package installs on Ubuntu 22.04 and
+On a handheld with sndstation 0.19.1 or later (the package says so in its Depends), LXR
+installs from the launcher alone: **SHOP** → **Toilville** → LXR, A. It then appears in
+the launcher's **APPS**, and its updates come through SHOP. The package installs on Ubuntu 22.04 and
 later and on Debian bookworm and later, the handhelds' trixie included.
 
 Up to 0.2.0~beta.2 the package and binary were called `lxr-sndstation`. From 0.2.0~beta.3
