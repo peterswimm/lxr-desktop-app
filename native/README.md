@@ -356,11 +356,11 @@ handheld: the board and SoC from its device tree, the unit's id (the fingerprint
 launcher's ABOUT shows as SOC ID) and the battery, read every five seconds. On a desktop
 they read `-`.
 
-The QR code is this section's address,
-<https://github.com/peterswimm/lxr-desktop-app/blob/main/native/README.md#on-sndstation-handhelds>:
-point a phone's camera at it to read this manual beside the handheld. It is made once,
-in the source (see [Building for a handheld](#building-for-a-handheld)), and drawn with
-each module a square of whole pixels, so a phone reads it from the screen.
+The QR code is LXR's page on the Fux Capacity site, <https://fuxcapacity.com/lxr/>,
+which is this manual, rebuilt from this section at each release: point a phone's camera
+at it to read the manual beside the handheld. The code is made once, in the source (see
+[Building for a handheld](#building-for-a-handheld)), and drawn with each module a square
+of whole pixels, so a phone reads it from the screen.
 
 ABOUT has no buttons of its own; SELECT + Left/Right leave it.
 

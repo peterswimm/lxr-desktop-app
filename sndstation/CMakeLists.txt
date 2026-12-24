@@ -55,11 +55,12 @@ endforeach()
 # VERSION names
 add_subdirectory(third_party/fux-fonts EXCLUDE_FROM_ALL)
 
-# The address of the manual, the handheld section of native/README.md. The ABOUT
+# The address of the manual: LXR's page on the Fux Capacity site, which is built from
+# the handheld section of native/README.md at each release. The ABOUT
 # screen's QR and the address it prints (src/AboutQr.hpp) are made from it by
 # tools/about-qr.py, and the lxr-about-qr test stops when they differ. The version
 # ABOUT shows is the package's when make-deb.sh builds, else the project's.
-set(LXR_MANUAL_URL "https://github.com/peterswimm/lxr-desktop-app/blob/main/native/README.md#on-sndstation-handhelds")
+set(LXR_MANUAL_URL "https://fuxcapacity.com/lxr/")
 set(LXR_PACKAGE_VERSION "${PROJECT_VERSION}" CACHE STRING "the version the ABOUT screen shows")
 
 add_library(lxr-app STATIC src/Engine.cpp src/Pages.cpp src/Session.cpp src/Starter.cpp src/Projects.cpp
