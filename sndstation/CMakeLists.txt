@@ -7,7 +7,7 @@
 # The sndstation platform is built from its source tree alongside, as every sndstation
 # app is (its examples/hello). On a handheld, or for one, see README.md.
 cmake_minimum_required(VERSION 3.16)
-project(lxr VERSION 0.2.0 LANGUAGES C CXX)
+project(lxr VERSION 0.2.1 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -55,12 +55,20 @@ endforeach()
 # VERSION names
 add_subdirectory(third_party/fux-fonts EXCLUDE_FROM_ALL)
 
+# The address of the manual, the handheld section of native/README.md. The ABOUT
+# screen's QR and the address it prints (src/AboutQr.hpp) are made from it by
+# tools/about-qr.py, and the lxr-about-qr test stops when they differ. The version
+# ABOUT shows is the package's when make-deb.sh builds, else the project's.
+set(LXR_MANUAL_URL "https://github.com/peterswimm/lxr-desktop-app/blob/main/native/README.md#on-sndstation-handhelds")
+set(LXR_PACKAGE_VERSION "${PROJECT_VERSION}" CACHE STRING "the version the ABOUT screen shows")
+
 add_library(lxr-app STATIC src/Engine.cpp src/Pages.cpp src/Session.cpp src/Starter.cpp src/Projects.cpp
             src/Saver.cpp src/App.cpp src/Fonts.cpp)
 target_include_directories(lxr-app PUBLIC src)
 target_link_libraries(lxr-app PUBLIC lxr-core sndstation::sndstation fux::fonts)
 target_compile_options(lxr-app PRIVATE -Wall -Wextra)
-target_compile_definitions(lxr-app PRIVATE LXR_SOURCE_FONT_DIR="${LXR_FONT_DIR}")
+target_compile_definitions(lxr-app PRIVATE LXR_SOURCE_FONT_DIR="${LXR_FONT_DIR}"
+                           LXR_VERSION="${LXR_PACKAGE_VERSION}")
 
 add_executable(lxr src/main.cpp)
 target_link_libraries(lxr PRIVATE lxr-app)
@@ -86,6 +94,15 @@ if (LXR_SNDSTATION_TESTS)
             COMMAND ${CMAKE_COMMAND} -DAPP=$<TARGET_FILE:lxr> -DDIR=${CMAKE_CURRENT_BINARY_DIR}/font-chosen
                     -DPICK=${SNDSTATION_DIR}/fonts/PressStart2P-Regular.ttf
                     -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/shots.cmake)
+    # the ABOUT screen's QR is the manual's address, and a QR's shape
+    find_package(Python3 COMPONENTS Interpreter)
+    if (Python3_FOUND)
+        add_test(NAME lxr-about-qr COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/tools/about-qr.py --check)
+    endif()
+    # every screen the app draws has its picture in docs/shots/ and its section in the
+    # manual, native/README.md
+    add_test(NAME lxr-docs
+            COMMAND ${CMAKE_COMMAND} -DSRC=${CMAKE_CURRENT_SOURCE_DIR} -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/docs.cmake)
     # without its faces the app refuses to start, rather than draw in another face
     add_test(NAME lxr-no-fonts
             COMMAND ${CMAKE_COMMAND} -DAPP=$<TARGET_FILE:lxr> -DDIR=${CMAKE_CURRENT_BINARY_DIR}/no-fonts

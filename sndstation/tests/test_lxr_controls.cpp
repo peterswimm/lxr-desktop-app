@@ -137,7 +137,12 @@ void testScreens() {
 	CHECK(r.app.screen() == Screen::Step);
 	r.chord(pad::Select, pad::Left);
 	r.chord(pad::Select, pad::Left);
+	CHECK(r.app.screen() == Screen::About);   // round the end: ABOUT is the last
+	r.chord(pad::Select, pad::Left);
 	CHECK(r.app.screen() == Screen::Project);
+	r.chord(pad::Select, pad::Right);
+	r.chord(pad::Select, pad::Right);
+	CHECK(r.app.screen() == Screen::Seq);
 }
 
 void testStep() {

@@ -30,7 +30,7 @@
 
 namespace lxrapp {
 
-enum class Screen { Seq, Step, Sound, Patterns, Project, Count };
+enum class Screen { Seq, Step, Sound, Patterns, Project, About, Count };
 
 struct AppInfo {
 	std::string audio;       // device line for PROJECT
@@ -156,6 +156,7 @@ private:
 	void drawSound(SDL_Renderer* r);
 	void drawPatterns(SDL_Renderer* r);
 	void drawProject(SDL_Renderer* r);
+	void drawAbout(SDL_Renderer* r);
 	void drawRows(SDL_Renderer* r, int x, int y, int w, const char* title, int first, int count);
 
 	const Page& soundPage() const;

@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.2.1 (2026-12-24)
+
+The package is `toilville-sndstation-lxr` 0.2.1-1.
+
+For a player:
+
+- **ABOUT screen.** A sixth screen, after PROJECT: the version (the package's), what the sound is and the license, then the unit it runs on (board, SoC, the unit's id and the battery, as the launcher's ABOUT reads them) and a QR code of the manual's address, for a phone. The QR is made once in the source by `sndstation/tools/about-qr.py` (`qrencode`) and checked by the `lxr-about-qr` test. Drawn headless on an RG35XX SP (H700), where it read the board, SoC, unit id and battery; not yet played on a handheld.
+- **Keyboard keys.** On the Save as and Rename keys, the two empty keys at the left of the bottom row are no longer drawn as keys: the package is built against sndstation main, which has that fix.
+
+For a reader:
+
+- **The manual.** The "On sndstation handhelds" section of `native/README.md`, the page the QR opens, now has a section and a picture for every screen and panel: SEQ, STEP, SOUND, PATTERN, PROJECT, ABOUT, the menu, the Font list, the Load list and Save as, each with its buttons. The pictures are in `sndstation/docs/shots/`, made by `sndstation/tools/docs-shots.sh` on Linux arm64; the `lxr-docs` test stops when a screen has no picture or no section.
+
 ## 0.2.0 (2026-12-23)
 
 The package is `toilville-sndstation-lxr` 0.2.0-1, the first release out of beta. It sorts above every 0.2.0~beta package, so a unit on a beta takes it on its next update.
