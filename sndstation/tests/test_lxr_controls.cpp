@@ -255,9 +255,23 @@ void testProject() {
 	r.tap(pad::East);
 	r.settle();
 	CHECK(r.value(lxr::kIdRecord) == 1);
+	// Load opens the project list, which takes the pad until B closes it
+	r.tap(pad::Down);
+	r.tap(pad::Down);
+	r.tap(pad::Down);
+	r.tap(pad::East);
+	CHECK(r.app.projectListOpen());
+	r.tap(pad::Down);
+	CHECK(r.app.projectListOpen() && r.app.screen() == Screen::Project);
+	r.tap(pad::South);
+	CHECK(!r.app.projectListOpen());
+	// Save as opens the keys; B on an empty name, or a Menu tap, closes them
+	r.tap(pad::Down);
+	r.tap(pad::East);
+	CHECK(r.app.savingAs());
+	r.tap(pad::Menu);
+	CHECK(!r.app.savingAs() && !r.app.homeMenuOpen());
 	// Save now
-	r.tap(pad::Down);
-	r.tap(pad::Down);
 	r.tap(pad::Down);
 	r.tap(pad::East);
 	CHECK(r.app.takeSaveRequest());

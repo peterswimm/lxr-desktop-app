@@ -5,7 +5,8 @@
 //             parameter locks) and its track (length, Euclid, clear, copy)
 //   SOUND     a voice's parameters, eight to a page, in the LXR's own pages
 //   PATTERNS  the 16 patterns: play next, clear, copy
-//   PROJECT   tempo, shuffle, recording, MIDI, saving, and what the audio is doing
+//   PROJECT   tempo, shuffle, recording, MIDI, the project (Load, Save as, Save now,
+//             New session), and what the audio is doing
 //
 // Controls, on every screen: D-pad moves, A held + D-pad changes the value (Left/Right
 // by one, Up/Down by more), B + A resets or clears, SELECT + Left/Right changes screen,
@@ -20,10 +21,12 @@
 #include <string>
 
 #include <fux/font_picker.h>
+#include <sndstation/keyboard.h>
 
 #include "Engine.hpp"
 #include "HomeMenu.hpp"
 #include "Pages.hpp"
+#include "Projects.hpp"
 
 namespace lxrapp {
 
@@ -32,7 +35,8 @@ enum class Screen { Seq, Step, Sound, Patterns, Project, Count };
 struct AppInfo {
 	std::string audio;       // device line for PROJECT
 	std::string midi;        // MIDI tier
-	std::string file;        // where the session is saved
+	std::string file;        // the project open: where the app saves
+	std::string untitled;    // the untitled session's file (Projects.hpp)
 	float cpu = -1;          // audio thread, share of one core (-1: not measured yet)
 	float cpuPeak = -1;      // its worst period, as a share of the period
 	int underruns = -1;      // alsa-lib's count (-1: not ALSA)
@@ -63,6 +67,21 @@ public:
 		resetAsked_ = false;
 		return s;
 	}
+	// A project picked in PROJECT's Load list, or a name given in Save as: main
+	// saves the one open, then does it, and calls opened().
+	struct ProjectRequest {
+		enum Kind { None, Open, SaveAs } kind = None;
+		ProjectEntry entry;   // Open
+		std::string name;     // SaveAs
+	};
+	ProjectRequest takeProjectRequest() {
+		ProjectRequest q = std::move(projectAsk_);
+		projectAsk_ = {};
+		return q;
+	}
+	// main has opened, or saved as, the project in `path`: what PROJECT shows, and
+	// nothing unsaved.
+	void opened(const std::string& path);
 	AppInfo& info() { return info_; }
 	void toast(const std::string& text);
 	// Vol+ / Vol- (pad::VolUp / VolDown): the app steps the system volume of its AudioOut, which
@@ -79,6 +98,13 @@ public:
 	// The Font list (third_party/fux-fonts), as PROJECT's Font row opens it
 	void openFontPicker();
 	bool fontPickerOpen() const { return fontPicker_.isOpen(); }
+	// PROJECT's Load list and Save as name entry
+	void openProjectList();
+	void openSaveAs();
+	bool projectListOpen() const { return projects_.isOpen(); }
+	bool savingAs() const { return naming_; }
+	const ProjectList& projectList() const { return projects_; }
+	sndstation::Keyboard& nameKeyboard() { return nameKb_; }
 	// The home menu a Menu tap opens (HomeMenu.hpp)
 	bool homeMenuOpen() const { return home_.open(); }
 	Screen screen() const { return screen_; }
@@ -116,6 +142,10 @@ private:
 	void drawHeader(SDL_Renderer* r);
 	void drawFooter(SDL_Renderer* r);
 	void drawHome(SDL_Renderer* r);
+	void drawProjectList(SDL_Renderer* r);
+	void drawSaveAs(SDL_Renderer* r);
+	bool overlayEvent(const sndstation::pad::Event& e);
+	std::string saveAsStatus(bool* ok) const;
 	void drawSeq(SDL_Renderer* r);
 	void drawStep(SDL_Renderer* r);
 	void drawSound(SDL_Renderer* r);
@@ -168,6 +198,10 @@ private:
 	fux::fonts::Faces atkinson_, fontWant_;
 	std::string fontName_ = fux::fonts::kAtkinson;
 	bool fontApply_ = false;
+	ProjectList projects_;
+	sndstation::Keyboard nameKb_;
+	bool naming_ = false;
+	ProjectRequest projectAsk_;
 	bool quit_ = false;
 	bool unsaved_ = false;
 	bool saveAsked_ = false, resetAsked_ = false;

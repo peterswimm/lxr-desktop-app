@@ -1,5 +1,7 @@
 #include "Session.hpp"
 
+#include "Starter.hpp"
+
 #include <cerrno>
 #include <cstdio>
 #include <cstring>
@@ -18,24 +20,13 @@ void applyAppSettings(lxr::LxrInstrument& in) {
 	in.dropChanges();
 }
 
-void demoPattern(lxr::LxrInstrument& in) {
-	lxr::LxrSeq& s = in.seq();
-	for (int st = 0; st < 16; st += 4) s.setMainStep(0, 0, st, 1);
-	s.setMainStep(0, 3, 4, 1);
-	s.setMainStep(0, 3, 12, 1);
-	for (int st = 0; st < 16; st += 2) {
-		if (st != 14) s.setMainStep(0, 5, st, 1);
-		if (st % 4 == 2) s.setStepField(0, 5, st, 0, 70);
-	}
-	s.setMainStep(0, 6, 14, 1);
+void demoPattern(lxr::LxrInstrument& in) { writeStarterPattern(in, 0, 0); }
+
+void starterSet(lxr::LxrInstrument& in) {
+	for (int i = 0; i < kStarterPatterns; i++) writeStarterPattern(in, i, i);
 }
 
-std::unique_ptr<lxr::LxrInstrument> freshInstrument() {
-	auto in = std::make_unique<lxr::LxrInstrument>();
-	demoPattern(*in);
-	applyAppSettings(*in);
-	return in;
-}
+std::unique_ptr<lxr::LxrInstrument> freshInstrument() { return starterInstrument(starterProjects()[0]); }
 
 bool loadSession(const std::string& path, lxr::LxrInstrument& in, std::string* why) {
 	std::ifstream f(path, std::ios::binary);
