@@ -14,10 +14,9 @@
 # (no VST3); configuring native/ downloads clap-wrapper unless
 # CLAP_WRAPPER_ROOT names a checkout.
 #
-# and two empty, transitional packages, lxr_<version>_all.deb and
-# lxr-sndstation_<version>_all.deb: the app's old names, so a unit that has
-# either moves to toilville-sndstation-lxr on a normal update. They are marked
-# Sndstation-Hide: yes, so SHOP does not list a second LXR.
+# The package Replaces, Breaks and Provides the app's old names, lxr and
+# lxr-sndstation, so a unit that has either moves to toilville-sndstation-lxr on
+# a normal update. Nothing is built under the old names.
 #
 #   sndstation/packaging/make-deb.sh --sndstation-dir DIR
 #       --sndstation-dir DIR  the sndstation tree to build against (with its submodules)
@@ -52,8 +51,8 @@ here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)   # sndstation/ in t
 cd "$here"
 
 PKG=toilville-sndstation-lxr
-OLD=lxr-sndstation   # the name before 0.2.0~beta.3: a transitional package
-OLD_NAME=lxr         # the name up to 0.2.0~beta.3: a transitional package
+OLD=lxr-sndstation   # the name before 0.2.0~beta.3, replaced by the package
+OLD_NAME=lxr         # the name up to 0.2.0~beta.3, replaced by the package
 sndstation_dir=""
 build_dir=build-deb
 out_dir=dist
@@ -258,56 +257,6 @@ dpkg-deb -c "$deb" | awk '$NF == "./" && $1 != "drwxr-xr-x" {exit 1}' || die "th
 # from a file or list it as an app from a vendor's source.
 [ "$(dpkg-deb -f "$deb" Sndstation-Kind)" = app ] || die "$deb has no Sndstation-Kind: app"
 
-# ── the transitional packages: an old name, empty, depending on the new ──
-# A unit that has lxr or lxr-sndstation gets one of these as its update, and with
-# it toilville-sndstation-lxr, which Replaces and Breaks the old files. They carry
-# no Sndstation-Kind and say Sndstation-Hide: yes, so SHOP neither lists nor counts
-# them: LXR stays one row, the app's.
-# transitional NAME LONG: builds NAME_<full>_all.deb into $out_dir, path in $tdeb.
-tstages=()
-trap 'rm -rf "$stage" "${tstages[@]}"' EXIT
-transitional() {
-    local old=$1 long=$2 tstage tcontents
-    tstage=$(mktemp -d)
-    tstages+=("$tstage")
-    chmod 0755 "$tstage"
-    install -d -m 0755 "$tstage/DEBIAN" "$tstage/usr" "$tstage/usr/share" "$tstage/usr/share/doc" "$tstage/usr/share/doc/$old"
-    cat > "$tstage/usr/share/doc/$old/copyright" <<COPYRIGHT
-Transitional package: LXR for sndstation is now the package "$PKG". This one
-holds no files of its own and can be removed once $PKG is installed.
-
-Files: *
-License: GPL-3.0-only (/usr/share/common-licenses/GPL-3)
-COPYRIGHT
-    chmod 0644 "$tstage/usr/share/doc/$old/copyright"
-    cat > "$tstage/DEBIAN/control" <<CONTROL
-Package: $old
-Version: $full
-Section: oldlibs
-Priority: optional
-Architecture: all
-Depends: $PKG (>= $full)
-Maintainer: $maintainer
-Installed-Size: $(du -sk "$tstage/usr" | cut -f1)
-Sndstation-Hide: yes
-Description: transitional package: LXR is now $PKG
-$(printf '%s\n' "$long" | sed 's/^/ /')
- This empty package takes a unit with the old name to $PKG on an update,
- and can be removed afterwards.
-CONTROL
-    tdeb="$out_dir/${old}_${full}_all.deb"
-    dpkg-deb --build --root-owner-group "$tstage" "$tdeb" >/dev/null
-    tcontents=$(dpkg-deb -c "$tdeb" | awk '{print $NF}')
-    if printf '%s\n' "$tcontents" | grep -vE "^\./(usr/(share/(doc/($old/(copyright)?)?)?)?)?$"; then
-        die "$tdeb holds something besides its copyright (above)"
-    fi
-    [ -z "$(dpkg-deb -f "$tdeb" Sndstation-Kind)" ] || die "$tdeb has a Sndstation-Kind: SHOP would list a second LXR"
-    [ "$(dpkg-deb -f "$tdeb" Sndstation-Hide)" = yes ] || die "$tdeb is not Sndstation-Hide: yes"
-}
-step "packaging the transitional $OLD_NAME and $OLD"
-transitional "$OLD" "The app's package was called lxr-sndstation up to 0.2.0~beta.2; it is now $PKG."
-odeb=$tdeb
-transitional "$OLD_NAME" "The app's package was called lxr up to 0.2.0~beta.3; it is now $PKG."
 if dpkg-deb -c "$deb" | grep -q "$OLD"; then die "$deb has a path with the old name"; fi
 
 echo
@@ -316,10 +265,7 @@ note "version      $full"
 note "architecture $arch ($machine)"
 note "depends      $depends"
 note "installed    $size KiB"
-note "transitional $odeb"
-note "transitional $tdeb"
 note "glibc        $(readelf -V "$app" | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1) at most"
 echo
 echo "  on the unit: sudo apt install ./$(basename "$deb")"
-echo "  (a unit with $OLD_NAME: sudo apt install ./$(basename "$tdeb") ./$(basename "$deb"), or just update)"
-echo "  (a unit with $OLD: sudo apt install ./$(basename "$odeb") ./$(basename "$deb"), or just update)"
+echo "  (a unit with $OLD_NAME or $OLD takes it on an update, or the same command)"
