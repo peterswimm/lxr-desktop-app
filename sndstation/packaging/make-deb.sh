@@ -24,7 +24,7 @@
 #       --build-dir DIR       where to build (default: sndstation/build-deb)
 #       --out DIR             where the .deb goes (default: sndstation/dist)
 #       --revision R          the package revision: rebuilds of one version
-#                             (default: 2). "auto" is when sndstation/ or
+#                             (default: 1). "auto" is when sndstation/ or
 #                             native/ last changed, UTC YYYYMMDDHHMM, +local
 #                             when uncommitted, for builds between versions
 #       --needs-sndstation V  the oldest sndstation release it depends on
@@ -57,8 +57,8 @@ OLD_NAME=lxr         # the name up to 0.2.0~beta.3: a transitional package
 sndstation_dir=""
 build_dir=build-deb
 out_dir=dist
-# -1 is published and a version is never replaced: this is -2
-revision=2
+# -1 is the first build of a version, and a published version is never replaced
+revision=1
 # the oldest sndstation released to units (the platform archive's newest,
 # 2026-12-12), 0.19.1; built against SDK 0.21.0, which is linked in statically
 needs=0.19.1
@@ -109,7 +109,7 @@ if [ "$revision" = auto ]; then
 fi
 # A beta is semver's X.Y.Z-beta.N. In a .deb that is written X.Y.Z~beta.N,
 # since apt sorts "~" below the release. Empty for a release.
-prerelease=beta.4
+prerelease=beta.5
 full="$version${prerelease:+~$prerelease}-$revision"
 # the old name's versions this package replaces: every one before the rename
 oldfloor="$version${prerelease:+~$prerelease}"
