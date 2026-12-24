@@ -230,14 +230,17 @@ the cursor, B deletes, Y is a space, START saves): it is saved as
 `~/.local/share/lxr/projects/<NAME>.lxr`, and from then on that file is the one saved.
 **Load** lists the untitled session, your projects by name and the starter projects;
 A opens one and B goes back. The project open is saved before another opens, so nothing
-is lost. **New session** (A twice) starts the untitled session again.
+is lost. In the list, X renames one of your projects (the open one too) and Y, pressed
+twice, deletes one that is not open: it is moved into
+`~/.local/share/lxr/projects/.deleted/`, so a mistake can be put back by hand.
+**New session** (A twice) starts the untitled session again.
 
 A new session starts with the starter set, sixteen patterns of our own on the init kit:
 house in 1-4 (pattern 1 is the old demo beat), techno in 5-8, breakbeat in 9-12 and
 electro in 13-16. The starter projects in the list are read only: STARTER SET (all
 sixteen, 120 BPM), HOUSE (124), TECHNO (132), BREAKBEAT (136) and ELECTRO (124), each
-style's four patterns in 1-4. Opening one saves a copy under its name (HOUSE, then
-HOUSE 2, ...), and the copy is what is open.
+style's four patterns in 1-4. Opening one saves a copy as your own (MY HOUSE, then
+MY HOUSE 2, ...), and the copy is what is open.
 
 `--session FILE` plays and saves another file; `--new` starts from the init kit and the
 starter set. The sequencer runs on its own clock, and both outputs are mixed into the

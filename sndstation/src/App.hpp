@@ -67,12 +67,13 @@ public:
 		resetAsked_ = false;
 		return s;
 	}
-	// A project picked in PROJECT's Load list, or a name given in Save as: main
-	// saves the one open, then does it, and calls opened().
+	// A project picked in PROJECT's Load list, a name given in Save as, or a project
+	// renamed from the list: the Saver saves the one open, then does it, and calls
+	// opened() (or renamed()).
 	struct ProjectRequest {
-		enum Kind { None, Open, SaveAs } kind = None;
-		ProjectEntry entry;   // Open
-		std::string name;     // SaveAs
+		enum Kind { None, Open, SaveAs, Rename } kind = None;
+		ProjectEntry entry;   // Open, Rename
+		std::string name;     // SaveAs, Rename
 	};
 	ProjectRequest takeProjectRequest() {
 		ProjectRequest q = std::move(projectAsk_);
@@ -82,6 +83,8 @@ public:
 	// main has opened, or saved as, the project in `path`: what PROJECT shows, and
 	// nothing unsaved.
 	void opened(const std::string& path);
+	// the project open was renamed to `path`: what PROJECT shows; changes stay unsaved
+	void renamed(const std::string& path) { info_.file = path; }
 	AppInfo& info() { return info_; }
 	void toast(const std::string& text);
 	// Vol+ / Vol- (pad::VolUp / VolDown): the app steps the system volume of its AudioOut, which
@@ -102,7 +105,8 @@ public:
 	void openProjectList();
 	void openSaveAs();
 	bool projectListOpen() const { return projects_.isOpen(); }
-	bool savingAs() const { return naming_; }
+	bool savingAs() const { return naming_ == Naming::SaveAs; }
+	bool renaming() const { return naming_ == Naming::Rename; }
 	const ProjectList& projectList() const { return projects_; }
 	sndstation::Keyboard& nameKeyboard() { return nameKb_; }
 	// The home menu a Menu tap opens (HomeMenu.hpp)
@@ -144,6 +148,7 @@ private:
 	void drawHome(SDL_Renderer* r);
 	void drawProjectList(SDL_Renderer* r);
 	void drawSaveAs(SDL_Renderer* r);
+	void openRename(const ProjectEntry& p);
 	bool overlayEvent(const sndstation::pad::Event& e);
 	std::string saveAsStatus(bool* ok) const;
 	void drawSeq(SDL_Renderer* r);
@@ -200,7 +205,8 @@ private:
 	bool fontApply_ = false;
 	ProjectList projects_;
 	sndstation::Keyboard nameKb_;
-	bool naming_ = false;
+	enum class Naming { None, SaveAs, Rename } naming_ = Naming::None;
+	ProjectEntry renameFrom_;   // Rename: the project the keys rename
 	ProjectRequest projectAsk_;
 	bool quit_ = false;
 	bool unsaved_ = false;

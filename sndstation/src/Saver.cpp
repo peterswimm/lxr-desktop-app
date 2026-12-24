@@ -22,6 +22,7 @@ void Saver::take() {
 	App::ProjectRequest q = app_.takeProjectRequest();
 	if (q.kind == App::ProjectRequest::Open) sw_ = {Switch::Open, q.entry, ""};
 	else if (q.kind == App::ProjectRequest::SaveAs) sw_ = {Switch::SaveAs, {}, projectPath(q.name)};
+	else if (q.kind == App::ProjectRequest::Rename) sw_ = {Switch::Rename, q.entry, q.name};
 	else if (app_.takeResetRequest()) sw_ = {Switch::New, {}, ""};
 }
 
@@ -37,9 +38,9 @@ void Saver::doSwitch() {
 		path = untitled_;
 		write = true;
 	} else if (sw.entry.kind == ProjectEntry::Starter) {
-		// read only: opened as a copy of the person's own, under its name
+		// read only: opened as a copy of the person's own, MY <NAME>
 		next = starterInstrument(starterProjects()[static_cast<size_t>(sw.entry.starter)]);
-		path = projectPath(freeProjectName(sw.entry.name));
+		path = projectPath(freeProjectName("MY " + sw.entry.name));
 		write = true;
 	} else {
 		next = std::make_unique<lxr::LxrInstrument>();
@@ -58,6 +59,20 @@ void Saver::doSwitch() {
 	else app_.toast("Opened " + name);
 }
 
+// A project of one's own to a new name; the open one too, which is saved under it from now on
+void Saver::doRename() {
+	const Switch sw = sw_;
+	sw_ = {};
+	std::string to, why;
+	if (!renameProject(sw.entry.path, sw.path, &to, &why)) return fail("Could not rename " + sw.entry.name, why);
+	if (sw.entry.path == session_) {
+		session_ = to;
+		if (!rememberOpenProject(session_)) std::fprintf(stderr, "lxr: could not remember the project open\n");
+		app_.renamed(session_);
+	}
+	app_.toast("Renamed " + projectName(to, untitled_));
+}
+
 void Saver::frame(uint32_t now) {
 	if (!started_) {
 		started_ = true;
@@ -68,7 +83,9 @@ void Saver::frame(uint32_t now) {
 		bool save = app_.takeSaveRequest() || (app_.unsaved() && now - lastSave_ >= kAutosaveMs);
 		saveTo_ = session_;
 		forSwitch_ = false;
-		if (sw_.kind == Switch::SaveAs) {
+		if (sw_.kind == Switch::Rename) {
+			doRename();
+		} else if (sw_.kind == Switch::SaveAs) {
 			save = forSwitch_ = true;
 			saveTo_ = sw_.path;
 		} else if (sw_.kind != Switch::None && app_.unsaved()) {

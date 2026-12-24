@@ -6,7 +6,8 @@
 // The list PROJECT's Load opens shows, in order: the untitled session
 // (~/.config/lxr/session.lxr, the session before any Save as), the person's own
 // projects by name, and the starter projects (Starter.hpp), which are read only:
-// opening one saves a copy under its name, and that copy is what is open.
+// opening one saves a copy as "MY <NAME>", and that copy is what is open. One's own can
+// be renamed, and deleted: a deleted project is moved into projectsDir()/.deleted.
 //
 // No SDL or sndstation types.
 #pragma once
@@ -45,6 +46,14 @@ std::string freeProjectName(const std::string& base);
 // The trimmed name: no spaces before or after.
 std::string trimName(const std::string& name);
 
+// Rename the project in `from` to `name`, its path in `to`. False, and why, when the name
+// is not one a project may have, another project has it, or the move fails.
+bool renameProject(const std::string& from, const std::string& name, std::string* to, std::string* why = nullptr);
+// Move the project in `path` into projectsDir()/.deleted, over an older one of its name.
+bool deleteProject(const std::string& path, std::string* why = nullptr);
+// projectsDir()/.deleted
+std::string deletedDir();
+
 // The project open at the last quit, "" for none; and remembering it.
 std::string recallOpenProject();
 bool rememberOpenProject(const std::string& path);
@@ -68,6 +77,8 @@ public:
 	int count() const { return static_cast<int>(entries_.size()); }
 	const ProjectEntry& at(int i) const { return entries_[static_cast<size_t>(i)]; }
 	const ProjectEntry& chosen() const { return at(row_); }
+	// The cursor on row `row` (the last, past the end), as after a delete.
+	void moveTo(int row);
 	const std::string& openPath() const { return openPath_; }
 
 private:

@@ -1,8 +1,9 @@
 // Projects and the starter set: every starter pattern holds steps and every starter
-// project survives a save and a load; the project list's order, names and the project
-// remembered; and PROJECT's Save as, Load (a project of one's own and a starter, which
-// opens as a copy) and New session, through the app and the Saver, with the audio
-// thread stood in for by render(). HOME and the XDG folders are the test's own.
+// project survives a save and a load; the project list's order, names, renaming,
+// deleting and the project remembered; and PROJECT's Save as, Load (a project of one's
+// own and a starter, which opens as a copy), the list's rename and delete, and New
+// session, through the app and the Saver, with the audio thread stood in for by
+// render(). HOME and the XDG folders are the test's own.
 #include <sndstation/appcfg.h>
 
 #include <cstdio>
@@ -120,6 +121,23 @@ void testFiles(const std::string& root) {
 	CHECK(writeSession(projectPath("HOUSE"), "x") && writeSession(projectPath("HOUSE 2"), "x"));
 	CHECK(freeProjectName("HOUSE") == "HOUSE 3");
 
+	// renaming: to a free name, to its own name, not over another, not to a bad name
+	std::string to, why;
+	CHECK(renameProject(projectPath("beta"), " DELTA ", &to) && to == projectPath("DELTA"));
+	CHECK(isFile(projectPath("DELTA")) && !isFile(projectPath("beta")));
+	CHECK(renameProject(projectPath("DELTA"), "DELTA", &to) && isFile(projectPath("DELTA")));
+	CHECK(!renameProject(projectPath("DELTA"), "ALPHA", &to, &why) && why == "There is a project ALPHA");
+	CHECK(isFile(projectPath("DELTA")) && isFile(projectPath("ALPHA")));
+	CHECK(!renameProject(projectPath("DELTA"), "A/B", &to) && isFile(projectPath("DELTA")));
+	CHECK(renameProject(projectPath("DELTA"), "beta", &to));
+	// deleting: into .deleted, out of the list, over an older one of the name
+	CHECK(deleteProject(projectPath("ALPHA")));
+	CHECK(!isFile(projectPath("ALPHA")) && isFile(deletedDir() + "/ALPHA.lxr"));
+	CHECK(writeSession(projectPath("ALPHA"), "again") && deleteProject(projectPath("ALPHA")));
+	CHECK(isFile(deletedDir() + "/ALPHA.lxr"));
+	l = listProjects(untitled, untitled);
+	CHECK(l.size() == 10 && l[1].name == "beta" && l[2].name == "Gamma" && l[3].name == "HOUSE");
+
 	// the project remembered
 	CHECK(rememberOpenProject(projectPath("beta")));
 	CHECK(recallOpenProject() == projectPath("beta"));
@@ -173,15 +191,30 @@ struct Rig {
 		app.event({pad::East, false}, st);
 		run();
 	}
+	// the open list's cursor down to `name` (of that kind)
+	bool find(const std::string& name, ProjectEntry::Kind kind = ProjectEntry::Own) {
+		auto here = [&] { return app.projectList().chosen().name == name && app.projectList().chosen().kind == kind; };
+		for (int i = 0; i < 32 && !here(); i++) tap(pad::Down);
+		return here();
+	}
 	// PROJECT's Load, down the list to `name` (of that kind), A
 	bool load(const std::string& name, ProjectEntry::Kind kind = ProjectEntry::Own) {
 		app.openProjectList();
-		auto here = [&] { return app.projectList().chosen().name == name && app.projectList().chosen().kind == kind; };
-		for (int i = 0; i < 32 && !here(); i++) tap(pad::Down);
-		if (!here()) return false;
+		if (!find(name, kind)) return false;
 		tap(pad::East);
 		run();
 		return !app.projectListOpen();
+	}
+	// the Load list's X on `from`, `to` typed, START; true when the keys closed
+	bool renameFromList(const std::string& from, const std::string& to) {
+		app.openProjectList();
+		if (!find(from)) return false;
+		tap(pad::North);
+		if (!app.renaming()) return false;
+		app.nameKeyboard().setText(to);
+		tap(pad::Start);
+		run();
+		return !app.renaming();
 	}
 	void saveAs(const std::string& name) {
 		app.openSaveAs();
@@ -212,16 +245,54 @@ void testSwitching() {
 	CHECK(!r.app.savingAs());
 
 	// Load a starter, with a change not yet saved: the change goes into MY BEAT first,
-	// then the starter opens as a copy under its name, at its tempo
+	// then the starter opens as a copy, MY TECHNO, at its tempo
 	r.tempoUp();
 	CHECK(r.app.unsaved() && bpmIn(mine) == 130);
 	CHECK(r.load("TECHNO", ProjectEntry::Starter));
 	CHECK(bpmIn(mine) == 140);
-	CHECK(r.saver.session() == projectPath("TECHNO") && isFile(projectPath("TECHNO")));
-	CHECK(r.bpm() == 132 && r.engine.current().used == 0x000f && recallOpenProject() == projectPath("TECHNO"));
-	// the starter again: a second copy, listed beside the first
+	const std::string techno = projectPath("MY TECHNO");
+	CHECK(r.saver.session() == techno && isFile(techno));
+	CHECK(r.bpm() == 132 && r.engine.current().used == 0x000f && recallOpenProject() == techno);
+	// the starter again: a second copy
 	CHECK(r.load("TECHNO", ProjectEntry::Starter));
-	CHECK(r.saver.session() == projectPath("TECHNO 2") && isFile(projectPath("TECHNO")));
+	CHECK(r.saver.session() == projectPath("MY TECHNO 2") && isFile(techno));
+
+	// X renames from the list: the open project, which is saved under the new name from now on
+	CHECK(r.renameFromList("MY TECHNO 2", "PEAK TIME"));
+	CHECK(r.saver.session() == projectPath("PEAK TIME") && r.app.info().file == projectPath("PEAK TIME"));
+	CHECK(isFile(projectPath("PEAK TIME")) && !isFile(projectPath("MY TECHNO 2")));
+	CHECK(recallOpenProject() == projectPath("PEAK TIME"));
+	r.tempoUp();
+	r.now += Saver::kAutosaveMs;   // the autosave goes to the new name
+	r.run();
+	CHECK(bpmIn(projectPath("PEAK TIME")) == 142 && !isFile(projectPath("MY TECHNO 2")));
+	// ... one not open; and not over another, where the keys stay open
+	CHECK(r.renameFromList("MY TECHNO", "WARMUP"));
+	CHECK(isFile(projectPath("WARMUP")) && !isFile(techno) && r.saver.session() == projectPath("PEAK TIME"));
+	CHECK(!r.renameFromList("WARMUP", "MY BEAT") && r.app.renaming());
+	r.tap(pad::Menu);
+	CHECK(!r.app.renaming() && isFile(projectPath("WARMUP")));
+	// ... and not a starter
+	r.app.openProjectList();
+	CHECK(r.find("HOUSE", ProjectEntry::Starter));
+	r.tap(pad::North);
+	CHECK(r.app.projectListOpen() && !r.app.renaming());
+
+	// Y twice deletes one not open, into .deleted; not the open one, not a starter
+	CHECK(r.find("WARMUP"));
+	r.tap(pad::West);
+	CHECK(isFile(projectPath("WARMUP")));
+	r.tap(pad::West);
+	CHECK(!isFile(projectPath("WARMUP")) && isFile(deletedDir() + "/WARMUP.lxr") && r.app.projectListOpen());
+	CHECK(r.find("PEAK TIME"));
+	r.tap(pad::West);
+	r.tap(pad::West);
+	CHECK(isFile(projectPath("PEAK TIME")));
+	CHECK(r.find("HOUSE", ProjectEntry::Starter));
+	r.tap(pad::West);
+	r.tap(pad::West);
+	r.tap(pad::South);
+	CHECK(!r.app.projectListOpen());
 
 	// Load one's own: MY BEAT, as it was saved
 	CHECK(r.load("MY BEAT"));

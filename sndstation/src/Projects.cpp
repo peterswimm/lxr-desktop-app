@@ -101,6 +101,32 @@ std::string freeProjectName(const std::string& base) {
 	}
 }
 
+bool renameProject(const std::string& from, const std::string& name, std::string* to, std::string* why) {
+	if (!validProjectName(name, why)) return false;
+	const std::string dest = projectPath(trimName(name));
+	if (to) *to = dest;
+	if (dest == from) return true;
+	// a name another project has (a name differing only in case is the same file on macOS)
+	std::error_code ec;
+	if (fs::exists(dest, ec) && !fs::equivalent(dest, from, ec)) {
+		if (why) *why = "There is a project " + trimName(name);
+		return false;
+	}
+	fs::rename(from, dest, ec);
+	if (ec && why) *why = ec.message();
+	return !ec;
+}
+
+std::string deletedDir() { return projectsDir() + "/.deleted"; }
+
+bool deleteProject(const std::string& path, std::string* why) {
+	std::error_code ec;
+	fs::create_directories(deletedDir(), ec);
+	if (!ec) fs::rename(path, deletedDir() + "/" + fs::path(path).filename().string(), ec);
+	if (ec && why) *why = ec.message();
+	return !ec;
+}
+
 std::string recallOpenProject() {
 	std::ifstream f(sndstation::appcfg::userPath("project"));
 	std::string line;
@@ -121,6 +147,13 @@ void ProjectList::open(std::vector<ProjectEntry> entries, const std::string& ope
 		if (!at(i).path.empty() && at(i).path == openPath) row_ = i;
 	top_ = std::clamp(row_ - kRows / 2, 0, std::max(0, count() - kRows));
 	open_ = count() > 0;
+}
+
+void ProjectList::moveTo(int row) {
+	if (!count()) return;
+	row_ = std::clamp(row, 0, count() - 1);
+	if (row_ < top_) top_ = row_;
+	if (row_ >= top_ + kRows) top_ = row_ - kRows + 1;
 }
 
 ProjectList::Action ProjectList::key(Key k) {

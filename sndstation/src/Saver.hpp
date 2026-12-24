@@ -1,6 +1,7 @@
 // Saving, on the UI thread: the project open, every 30 s when it changed and when
 // PROJECT's Save now asks; and the switches PROJECT asks for (Load, Save as, New
 // session), each done once the project open is saved, so a switch never loses a change.
+// A rename from the Load list waits for a save in flight, so none goes to the old name.
 // The audio thread copies the state (Engine::requestSave), this thread writes it.
 #pragma once
 
@@ -27,12 +28,13 @@ public:
 
 private:
 	struct Switch {
-		enum Kind { None, Open, SaveAs, New } kind = None;
-		ProjectEntry entry;   // Open
-		std::string path;     // SaveAs: the file
+		enum Kind { None, Open, SaveAs, New, Rename } kind = None;
+		ProjectEntry entry;   // Open, Rename
+		std::string path;     // SaveAs: the file; Rename: the new name
 	};
 	void take();
 	void doSwitch();
+	void doRename();
 	void fail(const std::string& what, const std::string& why);
 
 	Engine& engine_;
