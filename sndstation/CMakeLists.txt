@@ -55,7 +55,8 @@ endforeach()
 # VERSION names
 add_subdirectory(third_party/fux-fonts EXCLUDE_FROM_ALL)
 
-add_library(lxr-app STATIC src/Engine.cpp src/Pages.cpp src/Session.cpp src/App.cpp src/Fonts.cpp)
+add_library(lxr-app STATIC src/Engine.cpp src/Pages.cpp src/Session.cpp src/Starter.cpp src/Projects.cpp
+            src/Saver.cpp src/App.cpp src/Fonts.cpp)
 target_include_directories(lxr-app PUBLIC src)
 target_link_libraries(lxr-app PUBLIC lxr-core sndstation::sndstation fux::fonts)
 target_compile_options(lxr-app PRIVATE -Wall -Wextra)
@@ -74,6 +75,9 @@ if (LXR_SNDSTATION_TESTS)
     add_executable(test_lxr_controls tests/test_lxr_controls.cpp)
     target_link_libraries(test_lxr_controls PRIVATE lxr-app)
     add_test(NAME lxr-controls COMMAND test_lxr_controls)
+    add_executable(test_lxr_projects tests/test_lxr_projects.cpp)
+    target_link_libraries(test_lxr_projects PRIVATE lxr-app)
+    add_test(NAME lxr-projects COMMAND test_lxr_projects)
     add_test(NAME lxr-shots
             COMMAND ${CMAKE_COMMAND} -DAPP=$<TARGET_FILE:lxr> -DDIR=${CMAKE_CURRENT_BINARY_DIR}/shots
                     -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/shots.cmake)

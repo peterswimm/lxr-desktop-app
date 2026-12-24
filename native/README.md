@@ -201,7 +201,7 @@ sessions were already in `~/.config/lxr/`, so nothing moves.
 | STEP | the cursor's step (velocity, probability, note, flam, shift, two parameter locks) and its track (length, Euclid generator); copy, paste and clear a track |
 | SOUND | every voice's parameters as knobs, eight to a page, and the FX bus and kit |
 | PATTERN | the 16 patterns: play one next, copy, paste, clear |
-| PROJECT | tempo, shuffle, record, MIDI note input, MIDI out, save, a new session; the audio and MIDI the app found |
+| PROJECT | tempo, shuffle, record, MIDI note input, MIDI out; load a project, save as, save now, a new session; the audio and MIDI the app found |
 
 | Buttons | |
 |---|---|
@@ -214,17 +214,34 @@ sessions were already in `~/.config/lxr/`, so nothing moves.
 | X | play the cursor's voice (B + X on the hihats: the open hihat) |
 | Y | mute the cursor's track |
 | L1/R1, L2/R2 | SEQ: bar, pattern. STEP: step, track. SOUND: voice, page |
-| FN, or SELECT then START (a tap) | the menu: Return, Font, Quit; a tap again closes it |
+| FN, or SELECT then START (a tap) | the menu: Return, Font, Quit; a tap again closes it, or the project list, the Save as keys or the Font list |
 | hold FN, or SELECT then START | quit, after a second and a half |
 
 The footer shows the buttons as the handheld prints them. Pasting, clearing a track or a
 pattern and a new session ask for the same button again before they happen.
 
-Everything (sound, patterns, settings) is kept in `~/.config/lxr/session.lxr`, in the
-same format as the plugins' saved state: written every 30 seconds when something has
-changed, from PROJECT's **Save now**, and on quit. `--session FILE` plays and saves
-another file; `--new` starts from the init kit and a demo pattern. The sequencer runs on
-its own clock, and both outputs are mixed into the handheld's one stereo output.
+Everything (sound, patterns, settings) is kept in a project, one file in the same format
+as the plugins' saved state. The project open is written every 30 seconds when something
+has changed, from PROJECT's **Save now**, and on quit, and is open again at the next
+start. Until it has a name it is the untitled session, `~/.config/lxr/session.lxr`.
+
+PROJECT's **Save as** names the project with the on-screen keys (A types the key under
+the cursor, B deletes, Y is a space, START saves): it is saved as
+`~/.local/share/lxr/projects/<NAME>.lxr`, and from then on that file is the one saved.
+**Load** lists the untitled session, your projects by name and the starter projects;
+A opens one and B goes back. The project open is saved before another opens, so nothing
+is lost. **New session** (A twice) starts the untitled session again.
+
+A new session starts with the starter set, sixteen patterns of our own on the init kit:
+house in 1-4 (pattern 1 is the old demo beat), techno in 5-8, breakbeat in 9-12 and
+electro in 13-16. The starter projects in the list are read only: STARTER SET (all
+sixteen, 120 BPM), HOUSE (124), TECHNO (132), BREAKBEAT (136) and ELECTRO (124), each
+style's four patterns in 1-4. Opening one saves a copy under its name (HOUSE, then
+HOUSE 2, ...), and the copy is what is open.
+
+`--session FILE` plays and saves another file; `--new` starts from the init kit and the
+starter set. The sequencer runs on its own clock, and both outputs are mixed into the
+handheld's one stereo output.
 
 The app's typefaces are Fux Capacity's: Atkinson Hyperlegible Next, regular and ExtraBold,
 and Atkinson Hyperlegible Mono for values (`sndstation/fonts/`, under the SIL Open Font

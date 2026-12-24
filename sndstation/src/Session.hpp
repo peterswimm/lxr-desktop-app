@@ -13,11 +13,14 @@ namespace lxrapp {
 // mixed into Main (the handheld has one stereo output).
 void applyAppSettings(lxr::LxrInstrument& in);
 
-// Something to play on a first start: four on the floor, a backbeat and hats, in
-// pattern 1 (the RNBO port's demoPattern).
+// Four on the floor, a backbeat and hats, in pattern 1 (the RNBO port's demoPattern):
+// the starter set's first pattern.
 void demoPattern(lxr::LxrInstrument& in);
 
-// A fresh instrument: the init kit, empty patterns but for the demo, the app's settings.
+// The sixteen starter patterns (Starter.hpp) in patterns 1-16, replacing what was there.
+void starterSet(lxr::LxrInstrument& in);
+
+// A fresh instrument: the init kit, the starter set, the app's settings.
 std::unique_ptr<lxr::LxrInstrument> freshInstrument();
 
 // Read a session into `in`. False when there is no file or it is not a session.
