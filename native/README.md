@@ -248,6 +248,10 @@ update. Settings and sessions were already in `~/.config/lxr/`, so nothing moves
 Plug a Mikro MK2 into the USB port and it is a second panel. `"mikro": false` in
 `~/.config/lxr/settings.json` turns this off.
 
+A Stream Deck + works the same way: its 8 keys are the tracks or steps, the dials turn the
+settings shown on the strip, and pushing dials 1 to 4 plays, switches to steps, mutes and
+picks the next one. Swipe the strip to page, tap it for more settings, hold it to restart.
+
 | Control | Voices (pads play) | Steps (after PadMode) |
 |---|---|---|
 | Pads | 1 to 7, from the bottom left, play the tracks | steps 1 to 16 of the track, from the top left |
