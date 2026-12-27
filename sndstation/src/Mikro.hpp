@@ -31,6 +31,21 @@ public:
 	opsl::drumpad::Param param(int t, int p) override;
 	void nudge(int t, int p, int delta) override;
 
+	// The unit's other buttons (drumpad.h).
+	unsigned features() override;
+	void clearVoice(int t) override;
+	void clearPattern() override;
+	void copyVoice(int from, int to) override;
+	int patterns() override;
+	int pattern() override;
+	void setPattern(int p) override;
+	void setLength(int t, int steps) override;
+	std::string nudgeSwing(int delta) override;
+	std::string nudgeTempo(int delta) override;
+	std::string nudgeLevel(int t, int delta) override;
+	int favourite(int t, int slot) override;
+	void nextView() override;
+
 private:
 	App& app_;
 	Engine& engine_;

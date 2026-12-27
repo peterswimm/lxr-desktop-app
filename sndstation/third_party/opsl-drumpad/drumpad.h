@@ -12,15 +12,32 @@
 //                    voices (default)              steps
 //     pads           play voices, 1 bottom left    steps 1-16 of the voice, 1 top left
 //     PadMode        to steps                      to voices
-//     Shift + pad    select without playing        select that voice
-//     Mute + pad     mute / unmute                 mute / unmute that voice
-//     StepLeft/Right -                             previous / next 16 steps
+//     StepLeft/Right previous / next pattern       previous / next 16 steps
 //     Play, Restart  start-stop, restart           same
-//     encoder        the selected voice's parameter
+//     Rec            while playing, a hit is written at the playhead
+//     encoder        the selected voice's parameter; pushed in: coarse
 //     NavLeft/Right  previous / next parameter
+//     F1, F2, F3     jump to a favourite parameter
 //     Group          next voice bank, where the app has more than one
+//     View           the app's next view
 //
-// Threads: DrumHost::trigger is called on the device's reader thread, as soon
+// Held, with a pad (the pads are then the voices, 1 bottom left):
+//     Shift, Select  select without playing
+//     Mute, Solo     mute / solo that voice
+//     Erase          clear its steps; with Pattern, clear the whole pattern
+//     Duplicate      first pad: from, second pad: to
+// Held, with a pad (the pads then count 1-16 from the top left):
+//     Pattern        switch pattern
+//     Grid           set the pattern's length; with the encoder, swing
+//     Scene          load a saved kit
+// Held, with the encoder: Main tempo, Control the voice's level, Nav the voice.
+//
+// Erase and Scene ask for the same press again within two seconds. What an app
+// cannot do (DrumHost::features) is left unlit and the button does nothing.
+//
+// drumpad_c.h is the same for programs that are not C++.
+//
+// Threads: DrumHost::trigger and wake are called on the device's reader thread, as soon
 // as the pad is hit, and must be safe there. Every other call to the host comes
 // from poll(), on the app's own thread.
 //
@@ -33,6 +50,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -47,6 +65,22 @@ struct Param {
     std::string value;
 };
 
+// What a DrumHost can do beyond the required calls.
+enum Feature : unsigned {
+    kCanErase = 1u << 0,       // clearVoice
+    kCanClearAll = 1u << 1,    // clearPattern
+    kCanCopy = 1u << 2,        // copyVoice
+    kCanPatterns = 1u << 3,    // patterns, pattern, setPattern
+    kCanLength = 1u << 4,      // setLength
+    kCanSwing = 1u << 5,       // nudgeSwing
+    kCanTempo = 1u << 6,       // nudgeTempo
+    kCanLevel = 1u << 7,       // nudgeLevel
+    kCanFavourites = 1u << 8,  // favourite
+    kCanViews = 1u << 9,       // nextView
+    kCanKits = 1u << 10,       // kits, loadKit
+    kOwnSolo = 1u << 11,       // toggleSolo, soloed: else done with setMuted
+};
+
 // The drum machine, as the panel sees it. Voices, steps and parameters count
 // from 0, within the current bank.
 struct DrumHost {
@@ -55,6 +89,9 @@ struct DrumHost {
     virtual int voices() = 0;
     virtual std::string voiceName(int voice) = 0;
     virtual void trigger(int voice) = 0;  // reader thread
+    // Reader thread: the panel was used, or a unit arrived. An app that only
+    // runs its loop when something happens asks for a turn here.
+    virtual void wake() {}
     virtual int steps(int voice) = 0;
     virtual bool step(int voice, int step) = 0;
     virtual void setStep(int voice, int step, bool on) = 0;
@@ -70,6 +107,26 @@ struct DrumHost {
     virtual int params(int voice) = 0;
     virtual Param param(int voice, int param) = 0;
     virtual void nudge(int voice, int param, int delta) = 0;
+
+    // Optional: each is called only when features() says so. A nudge returns
+    // what to show, "121 BPM".
+    virtual unsigned features() { return 0; }
+    virtual void clearVoice(int) {}
+    virtual void clearPattern() {}
+    virtual void copyVoice(int /*from*/, int /*to*/) {}
+    virtual int patterns() { return 1; }
+    virtual int pattern() { return 0; }
+    virtual void setPattern(int) {}
+    virtual void setLength(int /*voice*/, int /*steps*/) {}
+    virtual std::string nudgeSwing(int) { return {}; }
+    virtual std::string nudgeTempo(int) { return {}; }
+    virtual std::string nudgeLevel(int /*voice*/, int) { return {}; }
+    virtual int favourite(int /*voice*/, int /*slot*/) { return -1; }  // a param
+    virtual void nextView() {}
+    virtual int kits() { return 0; }
+    virtual void loadKit(int) {}
+    virtual void toggleSolo(int) {}
+    virtual bool soloed(int) { return false; }
 };
 
 using Report = std::vector<uint8_t>;  // its first byte is the report id
@@ -77,7 +134,9 @@ using Report = std::vector<uint8_t>;  // its first byte is the report id
 // The behaviour, with no I/O.
 class Controller {
 public:
-    explicit Controller(DrumHost& host) : m_host(host) {}
+    explicit Controller(DrumHost& host);
+    // Seconds, for the confirmations; a test replaces it.
+    void setClock(std::function<double()> now) { m_now = std::move(now); }
 
     // One input report, from the reader thread.
     void feed(const uint8_t* data, size_t size);
@@ -91,21 +150,42 @@ public:
 
 private:
     struct Action {
-        enum Kind { Mute, Toggle, Page, Play, Restart, Nudge, Param, Bank } kind;
+        enum Kind {
+            Mute, Solo, Toggle, Record, Page, Play, Restart, Nudge, Param, Bank, Pattern, PatternStep,
+            Length, Swing, Tempo, Level, Favourite, View, Kit, Erase, ClearAll, Copy
+        } kind;
         int voice = 0, value = 0;
     };
+    // What a held button makes of the pads and the encoder.
+    enum class Held { None, Select, Mute, Solo, Erase, Duplicate, Pattern, Grid, Scene };
 
     void pad(int index);
     void button(int button, bool down);
+    void turn(int delta);
+    Held held() const;          // with the mutex held
+    bool can(unsigned f) const { return (m_features & f) != 0; }
+    void apply(const Action& a);
+    bool confirmed(const Action& a, const std::string& what);
+    void unsolo();
 
     DrumHost& m_host;
     std::mutex m_mutex;  // everything below
     std::vector<Action> m_actions;
-    bool m_steps = false, m_shift = false, m_mute = false;
+    bool m_steps = false, m_rec = false;
+    bool m_changed = false;  // a pad or button since the last report
     int m_selected = 0, m_page = 0, m_param = 0, m_voices = 0;
+    int m_copyFrom = -1;
+    unsigned m_features = 0;
     bool m_padDown[mikro::kPads] = {};
     bool m_buttonDown[mikro::kButtons] = {};
     int m_encoder = -1;
+    // the app thread's alone
+    std::function<double()> m_now;
+    std::string m_readout, m_prompt;
+    Action m_pending{Action::Play};
+    double m_deadline = 0;
+    int m_solo = -1;
+    std::vector<bool> m_mutedBefore;
     Report m_lights;
     std::vector<Report> m_screen;
 };
@@ -119,6 +199,7 @@ public:
     void stop();
     bool connected() const;
     void poll();
+    Controller& controller() { return m_controller; }
 
 private:
     struct Impl;
