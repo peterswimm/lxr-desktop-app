@@ -4,15 +4,14 @@
 
 For a player, on a handheld's launcher or any CLAP host:
 
-- **Maschine Mikro MK2.** A Mikro plugged in plays the seven tracks from its pads, edits their steps and turns their sound settings, in the app (not the CLAP plugin). `"mikro": false` in settings.json leaves it alone. Its other buttons record, erase, copy, solo, pick the pattern, set length, shuffle, tempo and volume, and change screen. The new buttons are not yet tried with a unit. The mapping is a `mikro.layout.json` that can be edited.
-- **Launchkey Mini MK4 25.** A Novation Launchkey Mini MK4 25 plugged in is a panel too, in the app (not the CLAP plugin): pads are the tracks or steps, keys play tracks, knobs turn eight sound settings, named on its screen. `"mikro": false` turns it off with the Mikro. The mapping is a `launchkey.layout.json` that can be edited. Not yet tried with a unit.
-- **Stream Deck +.** A Stream Deck + plugged in is a panel too: keys are the tracks or steps, dials turn settings, dial pushes play, switch to steps, mute and pick the next one. `"mikro": false` turns it off with the Mikro. Not yet tried with this app.
+- **Control surfaces.** With `opsld`, the OPSL control-surface service, running, a Maschine Mikro MK2, a Stream Deck + or a Novation Launchkey Mini MK4 25 plugged in is a second panel of the app (not the CLAP plugin): pads or keys play the seven tracks, steps are edited, sound settings are turned, and the Mikro's and Launchkey's other controls record, erase, copy, solo, pick the pattern, set length, shuffle, tempo and volume, and change screen. LXR opens no unit itself, and the package sets up no access to one: that comes with the service. `"surfaces": false` in settings.json keeps LXR off them. Button mappings are the service's, overridden in `~/.config/opsl/lxr/`. Not yet tried with units.
 - **The plugin is complete for a unit.** `/usr/lib/clap/lxr.clap` now has remote-controls pages (58 of eight controls, in the SOUND screen's grouping, with the sequencer and a Settings page), six presets (the init kit and the starter set: all sixteen patterns, and house, techno, breakbeat and electro), and its license (GPL-3.0-only). Its parameters are named `Module/Param`. Its vendor is Fux Capacity, its version the package's, and its URL and manual are LXR's page on fuxcapacity.com. Parameter ids are unchanged, so saved projects and automation load as before. Rated 100 by `sndstation-clapcheck --level conformant` on arm64. Not yet tried on a handheld.
 
 - **A session that cannot be read is kept.** A damaged session, or one saved by a newer LXR, was replaced by the starter set, which quitting then wrote over it. The file is now moved aside unchanged, to `<name>.lxr.unreadable` (then `.unreadable-2` and on), and a message says so; if it cannot be moved, LXR does not save over it. A damaged file no longer loads in part, in the app or the plugin, and a newer format is refused. Not yet tried on a handheld.
 
 For a packager:
 
+- **Surfaces.** The vendored drivers and the udev rule are gone: `sndstation/third_party/opsl-link` talks to `opsld`. Tests `lxr-no-devices` (and its control), `lxr-surfaces`, `lxr-link` and, with `-DLXR_OPSL_DIR`, `lxr-opsld-e2e`.
 - `make-deb.sh` passes the package's version to the plugin build (`-DLXR_PLUGIN_VERSION`), so the descriptor says the version the package does.
 
 ## 0.2.1 (2026-12-24)

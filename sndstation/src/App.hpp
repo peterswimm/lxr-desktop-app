@@ -43,8 +43,8 @@ struct AppInfo {
 };
 
 class App {
-	// the Mikro panel works the same values and steps the screens do (Mikro.hpp)
-	friend class MikroPanel;
+	// the control surfaces work the same values and steps the screens do (Surfaces.hpp)
+	friend class SurfaceHost;
 
 public:
 	explicit App(Engine& engine);

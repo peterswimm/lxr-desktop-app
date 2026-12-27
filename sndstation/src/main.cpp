@@ -26,13 +26,11 @@
 #include "App.hpp"
 #include "Engine.hpp"
 #include "Fonts.hpp"
-#include "Mikro.hpp"
-#include "mikro_layout_app.h"
-#include "launchkey.h"
-#include "launchkey_layout_app.h"
 #include "Projects.hpp"
 #include "Saver.hpp"
 #include "Session.hpp"
+#include "Surfaces.hpp"
+#include "opsl_link.h"
 
 using namespace sndstation;
 using namespace lxrapp;
@@ -251,31 +249,26 @@ int main(int argc, char** argv) {
 
 	Saver saver(engine, app, session, untitled);
 	saver.started(opened);
-	// A plugged-in Mikro is a second panel, unless settings.json says "mikro": false.
-	MikroPanel panel(app, engine);
-	opsl::drumpad::Device mikro(panel);
-	// The buttons as mikro.layout.json maps them; one in the config folder wins.
-	mikro.controller().setLayout(kMikroLayout);
+	// The control surfaces are the OPSL service's (opsld), and so are their button
+	// mappings; with none running, nothing happens. "surfaces": false in
+	// settings.json keeps LXR off them ("mikro" is the name it had).
+	SurfaceHost host(app, engine);
+	opsl::link::DrumLink surfaces(host, "lxr");
 	{
-		nlohmann::json j;
-		appcfg::loadLayered("mikro.layout.json", j);
-		std::string why;
-		if (j.contains("gestures") && !mikro.controller().setLayout(j.dump(), &why))
-			std::fprintf(stderr, "mikro.layout.json: %s\n", why.c_str());
-	}
-	// A Launchkey Mini MK4 25's, the same way.
-	mikro.launchkey().setLayout(kLaunchkeyLayout);
-	{
-		nlohmann::json j;
-		appcfg::loadLayered("launchkey.layout.json", j);
-		std::string why;
-		if (j.contains("gestures") && !mikro.launchkey().setLayout(j.dump(), &why))
-			std::fprintf(stderr, "launchkey.layout.json: %s\n", why.c_str());
-	}
-	{
+		bool on = true;
 		nlohmann::json j;
 		appcfg::loadLayered("settings.json", j);
-		if (!j.contains("mikro") || !j["mikro"].is_boolean() || j["mikro"].get<bool>()) mikro.start();
+		for (const char* key : {"mikro", "surfaces"})   // the later one wins
+			if (j.contains(key) && j[key].is_boolean()) on = j[key].get<bool>();
+		if (on) surfaces.start();
+	}
+	// Button mappings were read from here before the service had them.
+	{
+		std::error_code ec;
+		for (const auto& f : std::filesystem::directory_iterator(appcfg::userDir(), ec))
+			if (f.path().filename().string().find(".layout.json") != std::string::npos)
+				std::fprintf(stderr, "lxr: %s is no longer read: button mappings go in ~/.config/opsl/lxr/\n",
+				             f.path().string().c_str());
 	}
 	pad::State st;
 	uint32_t lastInfo = 0;
@@ -289,7 +282,7 @@ int main(int argc, char** argv) {
 		}
 		const uint32_t now = SDL_GetTicks();
 		app.frame(now);
-		mikro.poll();
+		surfaces.poll();
 		if (app.wantsQuit()) running = false;
 
 		saver.frame(now);
@@ -308,7 +301,7 @@ int main(int argc, char** argv) {
 		SDL_Delay(16);
 	}
 
-	mikro.stop();
+	surfaces.stop();   // gives the surfaces up
 	midi::listen(nullptr);
 	midiOut.follow(false);
 	// The SDK's MIDI thread (ALSA's, on a unit) runs until stop(): left running, it is

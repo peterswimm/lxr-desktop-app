@@ -1,23 +1,24 @@
-// A Maschine Mikro MK2 as LXR's panel (third_party/opsl-drumpad, drumpad.h, says
-// what each control does). A voice is one of the seven tracks; the encoder sets the
-// selected voice's SOUND-screen parameters.
+// LXR as the control surfaces see it, through the OPSL service (opsld;
+// third_party/opsl-link). A voice is one of the seven tracks; a surface's encoder
+// sets the selected voice's SOUND-screen parameters. The link calls nudgeTempo and
+// the like with 0 to ask what there is: that must change nothing.
 #pragma once
 
-#include "drumpad.h"
+#include "drum_host.h"
 
 namespace lxrapp {
 
 class App;
 class Engine;
 
-class MikroPanel : public opsl::drumpad::DrumHost {
+class SurfaceHost : public opsl::drumpad::DrumHost {
 public:
-	MikroPanel(App& app, Engine& engine) : app_(app), engine_(engine) {}
+	SurfaceHost(App& app, Engine& engine) : app_(app), engine_(engine) {}
 
 	std::string title() override { return "LXR"; }
 	int voices() override;
 	std::string voiceName(int t) override;
-	void trigger(int t) override;   // the device's thread
+	void trigger(int t) override;   // the link's thread
 	int steps(int t) override;
 	bool step(int t, int s) override;
 	void setStep(int t, int s, bool on) override;
@@ -31,7 +32,7 @@ public:
 	opsl::drumpad::Param param(int t, int p) override;
 	void nudge(int t, int p, int delta) override;
 
-	// The unit's other buttons (drumpad.h).
+	// What a surface's other controls can do.
 	unsigned features() override;
 	void clearVoice(int t) override;
 	void clearPattern() override;

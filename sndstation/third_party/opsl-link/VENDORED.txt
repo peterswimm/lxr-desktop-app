@@ -1,0 +1,4 @@
+drivers/link/{opsl_link.h,opsl_link.cpp,socket_path.h} and drivers/drumpad/{drum_host.h,synth_host.h,json.h}
+from Toilville/opsl at 0e08500dc85dda9fbdc89525e5adf31b9123d274 (branch claude/opsl-link, pull request 33,
+stacked on 32; neither merged yet). CMakeLists.txt is LXR's. Public domain (Unlicense). Replace the
+copied files from opsl; do not edit them here.
