@@ -43,6 +43,9 @@ struct AppInfo {
 };
 
 class App {
+	// the Mikro panel works the same values and steps the screens do (Mikro.hpp)
+	friend class MikroPanel;
+
 public:
 	explicit App(Engine& engine);
 
@@ -160,6 +163,7 @@ private:
 	void drawRows(SDL_Renderer* r, int x, int y, int w, const char* title, int first, int count);
 
 	const Page& soundPage() const;
+	const Knob* voiceKnob(int track, int index) const;
 
 	Engine& engine_;
 	Pages pages_;

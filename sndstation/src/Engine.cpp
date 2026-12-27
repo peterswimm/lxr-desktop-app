@@ -176,6 +176,13 @@ void Engine::render(float* out, int frames) {
 		const int kind = m.status & 0xf0;
 		if (kind == 0x90) in_->note(m.status & 0x0f, m.d1, m.d2);
 	}
+	uint8_t hit;
+	while (padHits_.pop(hit)) {
+		Cmd play{Cmd::Audition};
+		play.a = hit;
+		play.b = 127;
+		apply(play);
+	}
 	in_->dropChanges();
 
 	float* mainL = scratch_.data();

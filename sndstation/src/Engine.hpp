@@ -101,6 +101,10 @@ public:
 	// Commands that did not fit in the ring (never, unless the audio stalls).
 	uint32_t dropped() const { return dropped_.load(std::memory_order_relaxed); }
 
+	// ── a pad controller's thread ──
+	// Play track t, as audition() does; a queue of its own.
+	void padHit(int track) { padHits_.push(uint8_t(track)); }
+
 	// ── MIDI thread ──
 	void midiIn(uint8_t status, uint8_t d1, uint8_t d2);
 
@@ -129,6 +133,7 @@ private:
 	};
 	Ring<MidiIn, 512> midiIn_;
 	Ring<MidiOut, 512> midiOut_;
+	Ring<uint8_t, 64> padHits_;
 	Ring<lxr::LxrInstrument*, 8> retired_;
 	TripleBuffer<View> views_;
 	std::atomic<uint32_t> dropped_{0};

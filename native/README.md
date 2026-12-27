@@ -243,6 +243,22 @@ the binary is `/usr/bin/lxr`, with its files in `/usr/share/lxr/`, and the packa
 replaces the old name, so a unit that has `lxr-sndstation` takes the new one on its next
 update. Settings and sessions were already in `~/.config/lxr/`, so nothing moves.
 
+### Maschine Mikro MK2
+
+Plug a Mikro MK2 into the USB port and it is a second panel. `"mikro": false` in
+`~/.config/lxr/settings.json` turns this off.
+
+| Control | Voices (pads play) | Steps (after PadMode) |
+|---|---|---|
+| Pads | 1 to 7, from the bottom left, play the tracks | steps 1 to 16 of the track, from the top left |
+| PadMode | to steps | to voices |
+| Shift + pad | picks the track without a hit | picks that track |
+| Mute + pad | mutes or unmutes | the same |
+| Step left, right | | the previous or next 16 steps |
+| Play, Restart | start or stop, from the top again | the same |
+| Encoder | changes the shown sound setting | the same |
+| Nav left, right | the previous or next setting | the same |
+
 ### Buttons on every screen
 
 The header names the screens, lit on the one you are on, and shows the transport on the
