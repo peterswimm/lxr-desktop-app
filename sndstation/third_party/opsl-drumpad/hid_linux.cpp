@@ -14,6 +14,7 @@
 #include <thread>
 
 #include "drumpad.h"
+#include "launchkey.h"
 
 namespace opsl::drumpad {
 
@@ -91,28 +92,36 @@ struct Device::Impl {
 Device::Device(DrumHost& host)
     : m_controller(host),
       m_deck(host),
+      m_launchkey(new LaunchkeyController(host)),
       m_impl(new Impl(m_controller)),
-      m_deckImpl(new Impl(m_deck)) {
+      m_deckImpl(new Impl(m_deck)),
+      m_midi(new MidiUnit(*m_launchkey, launchkey::dawPort())) {
     m_controller.shareTriggers(&m_triggers);
     m_deck.shareTriggers(&m_triggers);
+    m_launchkey->shareTriggers(&m_triggers);
+    m_controller.shareSolo(&m_solo);
+    m_launchkey->shareSolo(&m_solo);
 }
 Device::~Device() { stop(); }
 
 void Device::start() {
     for (Impl* unit : {m_impl.get(), m_deckImpl.get()})
         if (!unit->run.exchange(true)) unit->thread = std::thread([unit] { unit->loop(); });
+    m_midi->start();
 }
 
 void Device::stop() {
     for (Impl* unit : {m_impl.get(), m_deckImpl.get()})
         if (unit->run.exchange(false)) unit->thread.join();
+    m_midi->stop();
 }
 
-bool Device::connected() const { return m_impl->open || m_deckImpl->open; }
+bool Device::connected() const { return m_impl->open || m_deckImpl->open || m_midi->connected(); }
 
 void Device::poll() {
     for (Impl* unit : {m_impl.get(), m_deckImpl.get()})
         if (unit->open) unit->write(unit->controller.poll());
+    m_midi->poll();
 }
 
 }  // namespace opsl::drumpad

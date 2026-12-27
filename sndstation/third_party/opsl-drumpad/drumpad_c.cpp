@@ -3,6 +3,7 @@
 #include "drumpad_c.h"
 
 #include "drumpad.h"
+#include "launchkey.h"
 
 namespace {
 
@@ -105,6 +106,16 @@ int opsl_drumpad_set_layout(opsl_drumpad* pad, const char* json, char* error, si
 void opsl_drumpad_simulate(opsl_drumpad* pad, const uint8_t* report, size_t size) {
     pad->device.controller().feed(report, size);
     pad->device.controller().poll();
+}
+int opsl_drumpad_set_launchkey_layout(opsl_drumpad* pad, const char* json, char* error, size_t size) {
+    std::string why;
+    const bool ok = pad->device.launchkey().setLayout(json, &why);
+    if (error && size) error[why.copy(error, size - 1)] = 0;
+    return ok;
+}
+void opsl_drumpad_simulate_launchkey(opsl_drumpad* pad, const uint8_t* midi, size_t size) {
+    pad->device.launchkey().feed(midi, size);
+    pad->device.launchkey().poll();
 }
 
 }  // extern "C"

@@ -288,6 +288,27 @@ The other buttons work in both, except Step left and right, which in voices mode
 
 Scene, Browse, Sampling and Note Repeat do nothing here yet.
 
+### Launchkey Mini MK4 25
+
+A Novation Launchkey Mini MK4 25 is a panel too, not yet tried with a unit. `"mikro": false`
+turns it off with the Mikro. The pads are the tracks (1 to 7 on the bottom row) or the
+steps (1 to 16 from the top left), the keys play the track of their note (C is track 1, up
+to F#), and the eight knobs are eight of the selected track's sound settings, named on its
+screen.
+
+| Control | Press | Held, a pad | Held, a knob |
+|---|---|---|---|
+| Shift | to steps, or back | picks the track | the track's volume |
+| Play, Record | start or stop, record | Record: clears the track (press twice) | |
+| Function | the next screen | mutes | tempo |
+| > | | solo | shuffle |
+| Pads up, down | previous or next pattern, or 16 steps | pattern (up), length (down) | |
+| Knobs up, down | previous or next eight settings | up: copy (first pad, second pad) | up: moves between tracks |
+
+Shift + Play restarts, and Shift + Record clears the pattern (press twice). The buttons are
+mapped by `launchkey.layout.json`, built into the program; a copy in `~/.config/lxr/` with
+other gestures replaces it. On Linux the user needs access to `/dev/snd`.
+
 ### Buttons on every screen
 
 The header names the screens, lit on the one you are on, and shows the transport on the

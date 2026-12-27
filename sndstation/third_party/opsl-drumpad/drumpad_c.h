@@ -90,6 +90,12 @@ int opsl_drumpad_set_layout(opsl_drumpad* pad, const char* json, char* error, si
 /* For an app's own tests, with no unit: take one input report as if it came
  * from the unit, then apply it. */
 void opsl_drumpad_simulate(opsl_drumpad* pad, const uint8_t* report, size_t size);
+/* The Launchkey Mini MK4 25's gestures, from a layout document, as
+ * opsl_drumpad_set_layout does for the Mikro. */
+int opsl_drumpad_set_launchkey_layout(opsl_drumpad* pad, const char* json, char* error, size_t size);
+/* For an app's own tests, with no unit: take MIDI bytes as if they came from
+ * the Launchkey's DAW port, then apply them. */
+void opsl_drumpad_simulate_launchkey(opsl_drumpad* pad, const uint8_t* midi, size_t size);
 
 #ifdef __cplusplus
 }
