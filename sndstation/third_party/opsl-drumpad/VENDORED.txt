@@ -1,0 +1,3 @@
+drivers/drumpad from Toilville/opsl at cd3d6f9 (pull request 23, not merged yet),
+without tests/, example.cpp and gen.py. Public domain (Unlicense); font.h is
+SIL OFL 1.1. Replace the whole folder from opsl; do not edit it here.

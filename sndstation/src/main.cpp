@@ -10,6 +10,7 @@
 //   lxr --shots DIR     headless: draw every screen to DIR/lxr-<screen>.bmp, exit
 //   lxr --rt-...        the audio thread's scheduling (sndstation docs/rt-bench.md)
 #include <sndstation/midi.h>
+#include <sndstation/nlohmann.h>
 #include <sndstation/sndstation.h>
 
 #include <atomic>
@@ -25,6 +26,7 @@
 #include "App.hpp"
 #include "Engine.hpp"
 #include "Fonts.hpp"
+#include "Mikro.hpp"
 #include "Projects.hpp"
 #include "Saver.hpp"
 #include "Session.hpp"
@@ -243,6 +245,14 @@ int main(int argc, char** argv) {
 	MidiOut midiOut(engine);
 
 	Saver saver(engine, app, session, untitled);
+	// A plugged-in Mikro is a second panel, unless settings.json says "mikro": false.
+	MikroPanel panel(app, engine);
+	opsl::drumpad::Device mikro(panel);
+	{
+		nlohmann::json j;
+		appcfg::loadLayered("settings.json", j);
+		if (!j.contains("mikro") || !j["mikro"].is_boolean() || j["mikro"].get<bool>()) mikro.start();
+	}
 	pad::State st;
 	uint32_t lastInfo = 0;
 	for (bool running = true; running;) {
@@ -255,6 +265,7 @@ int main(int argc, char** argv) {
 		}
 		const uint32_t now = SDL_GetTicks();
 		app.frame(now);
+		mikro.poll();
 		if (app.wantsQuit()) running = false;
 
 		saver.frame(now);
@@ -273,6 +284,7 @@ int main(int argc, char** argv) {
 		SDL_Delay(16);
 	}
 
+	mikro.stop();
 	midi::listen(nullptr);
 	midiOut.follow(false);
 	// The SDK's MIDI thread (ALSA's, on a unit) runs until stop(): left running, it is

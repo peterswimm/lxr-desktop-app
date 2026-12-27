@@ -4,6 +4,7 @@
 
 For a player, on a handheld's launcher or any CLAP host:
 
+- **Maschine Mikro MK2.** A Mikro plugged in plays the seven tracks from its pads, edits their steps and turns their sound settings, in the app (not the CLAP plugin). `"mikro": false` in settings.json leaves it alone. Not yet tried with a unit.
 - **The plugin is complete for a unit.** `/usr/lib/clap/lxr.clap` now has remote-controls pages (58 of eight controls, in the SOUND screen's grouping, with the sequencer and a Settings page), six presets (the init kit and the starter set: all sixteen patterns, and house, techno, breakbeat and electro), and its license (GPL-3.0-only). Its parameters are named `Module/Param`. Its vendor is Fux Capacity, its version the package's, and its URL and manual are LXR's page on fuxcapacity.com. Parameter ids are unchanged, so saved projects and automation load as before. Rated 100 by `sndstation-clapcheck --level conformant` on arm64. Not yet tried on a handheld.
 
 For a packager:
