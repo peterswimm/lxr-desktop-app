@@ -98,9 +98,9 @@ struct Reader {
     }
 };
 
-int buttonNamed(const std::string& name) {
-    for (int b = 0; b < mikro::kButtons; ++b)
-        if (name == mikro::kButtonNames[b]) return b;
+int indexOf(const std::vector<std::string>& names, const std::string& name) {
+    for (size_t i = 0; i < names.size(); ++i)
+        if (names[i] == name) return int(i);
     return -1;
 }
 
@@ -116,7 +116,7 @@ bool gesture(const Value& v, Gesture& out) {
 
 }  // namespace
 
-bool Layout::parse(const std::string& json, Layout& out, std::string& error) {
+bool Layout::parse(const std::string& json, const ControlNames& names, Layout& out, std::string& error) {
     Reader reader{json.c_str()};
     const Value doc = reader.value(0);
     reader.space();
@@ -130,25 +130,27 @@ bool Layout::parse(const std::string& json, Layout& out, std::string& error) {
         return false;
     }
     Layout layout;
+    layout.buttons.resize(names.buttons.size());
+    layout.turns.resize(names.encoders.size());
     for (const auto& [control, kinds] : gestures->members) {
-        const bool encoder = control == "encoder/0";
-        const int b = buttonNamed(control);
-        if (!encoder && b < 0) {
+        const int e = indexOf(names.encoders, control);
+        const int b = indexOf(names.buttons, control);
+        if (e < 0 && b < 0) {
             error = "no control " + control;
             return false;
         }
         for (const auto& [kind, v] : kinds.members) {
             bool good = false;
-            if (encoder) {
-                good = kind == "turn" && gesture(v, layout.turn);
+            if (e >= 0) {
+                good = kind == "turn" && gesture(v, layout.turns[size_t(e)]);
             } else if (kind == "hold_press") {
                 good = true;
                 for (const auto& [other, then] : v.members) {
-                    const int o = buttonNamed(other);
-                    good = good && o >= 0 && gesture(then, layout.buttons[b].holdPress[o]);
+                    const int o = indexOf(names.buttons, other);
+                    good = good && o >= 0 && gesture(then, layout.buttons[size_t(b)].holdPress[o]);
                 }
             } else {
-                ControlMap& c = layout.buttons[b];
+                ControlMap& c = layout.buttons[size_t(b)];
                 Gesture* g = kind == "press"          ? &c.press
                              : kind == "double_press" ? &c.doublePress
                              : kind == "long_press"   ? &c.longPress

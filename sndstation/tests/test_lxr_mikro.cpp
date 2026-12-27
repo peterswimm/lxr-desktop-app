@@ -8,6 +8,8 @@
 #include "Mikro.hpp"
 #include "Session.hpp"
 #include "mikro_layout_app.h"
+#include "launchkey.h"
+#include "launchkey_layout_app.h"
 
 using namespace lxrapp;
 
@@ -100,6 +102,8 @@ int main() {
 	opsl::drumpad::Controller controller(mikro);
 	std::string why;
 	CHECK(controller.setLayout(kMikroLayout, &why));
+	opsl::drumpad::LaunchkeyController launchkey(mikro);
+	CHECK(launchkey.setLayout(kLaunchkeyLayout, &why));
 
 	if (!failures) std::printf("test_lxr_mikro: ok\n");
 	return failures ? 1 : 0;

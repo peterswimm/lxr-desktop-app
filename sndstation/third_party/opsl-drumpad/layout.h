@@ -1,11 +1,10 @@
-// A layout's "gestures": what each labelled control of the Mikro does.
+// A layout's "gestures": what each labelled control of a unit does.
 // SPDX-License-Identifier: Unlicense
 #pragma once
 
 #include <map>
 #include <string>
-
-#include "mikro_surface.h"
+#include <vector>
 
 namespace opsl::drumpad {
 
@@ -22,11 +21,17 @@ struct ControlMap {
     std::map<int, Gesture> holdPress;  // by the other button
 };
 
+// A unit's controls, as its surface file's layouts name them.
+struct ControlNames {
+    std::vector<std::string> buttons, encoders;
+};
+
 struct Layout {
-    ControlMap buttons[mikro::kButtons];
-    Gesture turn;  // the encoder, nothing held
-    // false, and why in `error`, for text that is not a layout with gestures.
-    static bool parse(const std::string& json, Layout& out, std::string& error);
+    std::vector<ControlMap> buttons;  // as ControlNames::buttons
+    std::vector<Gesture> turns;       // an encoder turned, nothing held
+    // false, and why in `error`, for text that is not a layout with gestures
+    // for these controls.
+    static bool parse(const std::string& json, const ControlNames& names, Layout& out, std::string& error);
 };
 
 }  // namespace opsl::drumpad

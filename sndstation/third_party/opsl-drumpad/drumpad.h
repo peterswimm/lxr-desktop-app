@@ -1,5 +1,5 @@
-// A Maschine Mikro MK2 or a Stream Deck + as a drum machine's panel: the same
-// behaviour in every app that uses it.
+// A Maschine Mikro MK2, a Stream Deck + or a Launchkey Mini MK4 25 as a drum
+// machine's panel: the same behaviour in every app that uses it.
 //
 // An app implements DrumHost, then:
 //
@@ -35,6 +35,23 @@
 // Erase and Scene ask for the same press again within two seconds. What an app
 // cannot do (DrumHost::features) is left unlit and the button does nothing.
 //
+// The Launchkey Mini MK4 25 (launchkey.h; not tried with a unit). The bottom
+// pads are voices 1-8 and the top 9-16; counted 1-16, as steps and patterns
+// are, the top row is 1-8. A key plays the voice of its note: C is voice 1, up
+// to B, voice 12. The eight knobs are eight of the selected voice's parameters,
+// named on the screen.
+//                    press               held, a pad      held, a knob
+//     Shift          to steps / voices   select           voice level
+//     Play, Record   start-stop, record  Record: erase    -
+//     Function       next view           mute             tempo
+//     >              next bank           solo             swing
+//     Pads up/down   previous / next 16  pattern / length
+//                    steps or pattern
+//     Knobs up/down  previous / next 8   copy voice /
+//                    parameters          saved kit
+//     Shift+Play     restart
+//     Shift+Record   clear the pattern
+//
 // The Stream Deck + has 8 keys, so voices and steps come in pages of 8:
 //                    voices (default)              steps
 //     keys           play and select a voice       steps of the voice, 1 top left
@@ -53,9 +70,9 @@
 // as the pad is hit, and must be safe there. Every other call to the host comes
 // from poll(), on the app's own thread.
 //
-// Build: CMakeLists.txt (target opsl_drumpad; C++17, hidraw on Linux, IOKit on
-// macOS). Linux needs access to the hidraw node: 70-maschine-mikro.rules
-// (both units).
+// Build: CMakeLists.txt (target opsl_drumpad; C++17; hidraw and rawmidi on
+// Linux, IOKit and CoreMIDI on macOS). Linux needs access to the hidraw node,
+// 70-maschine-mikro.rules (Mikro and deck), and to /dev/snd (Launchkey).
 // Do not run another program that reads the same unit at the same time.
 //
 // SPDX-License-Identifier: Unlicense
@@ -73,6 +90,7 @@
 #include "deck_surface.h"
 #include "layout.h"
 #include "mikro_surface.h"
+#include "panel.h"
 
 namespace opsl::drumpad {
 
@@ -152,54 +170,60 @@ struct DrumHost {
     virtual std::string act(const std::string& /*action*/, int /*value*/) { return {}; }
 };
 
-using Report = std::vector<uint8_t>;  // its first byte is the report id
-
-// One kind of unit's behaviour, with no I/O.
-class Panel {
-public:
-    virtual ~Panel() = default;
-    virtual int vendorId() const = 0;
-    virtual int productId() const = 0;
-    virtual const char* name() const = 0;
-    // One input report, from the reader thread.
-    virtual void feed(const uint8_t* data, size_t size) = 0;
-    // App thread: apply what the panel asked for, then return the reports that
-    // bring the unit's lights and screen up to date (only those that changed).
-    virtual std::vector<Report> poll() = 0;
-    // A unit was plugged in: nothing is held, everything needs sending.
-    virtual void attached() = 0;
-    // The reports that turn every light and the screen off.
-    virtual std::vector<Report> dark() const = 0;
-    // Held around DrumHost::trigger, so that two units never call it at once.
-    void shareTriggers(std::mutex* m) { m_triggers = m; }
-
-protected:
-    void hit(DrumHost& host, int voice) {
-        std::unique_lock<std::mutex> lock;
-        if (m_triggers) lock = std::unique_lock<std::mutex>(*m_triggers);
-        host.trigger(voice);
-    }
-
-private:
-    std::mutex* m_triggers = nullptr;
+// The voice a solo left alone, and the mutes it gives back.
+struct SoloState {
+    int voice = -1;
+    std::vector<bool> mutedBefore;
 };
 
-// The Maschine Mikro MK2.
-class Controller : public Panel {
+// A unit with sixteen pads, buttons and encoders: what its layout's gestures do.
+// A unit's class reads its messages and draws its lights and screen.
+class PadController : public Panel {
 public:
-    explicit Controller(DrumHost& host);
     // Seconds, for the confirmations; a test replaces it.
     void setClock(std::function<double()> now) { m_now = std::move(now); }
     // Takes a layout's gestures in place of the ones it has. false, and why,
     // leaves those as they are.
     bool setLayout(const std::string& json, std::string* error = nullptr);
-    int vendorId() const override { return mikro::kVendorId; }
-    int productId() const override { return mikro::kProductId; }
-    const char* name() const override { return "Maschine Mikro MK2"; }
-    void feed(const uint8_t* data, size_t size) override;
+    // Two units of one host share this, so that either can end a solo.
+    void shareSolo(SoloState* s) { m_solo = s; }
     std::vector<Report> poll() override;
     void attached() override;
-    std::vector<Report> dark() const override;
+
+protected:
+    static constexpr int kGridPads = 16;
+    enum PadLook : uint8_t { kOff, kVoice, kSelected, kMuted, kStepOff, kStepOn, kHead };
+
+    // What a unit is to show.
+    struct View {
+        PadLook pads[kGridPads] = {};  // pad 0 bottom left
+        std::vector<uint8_t> buttons;  // 0 unlit, 1 does something, 2 on or held
+        bool steps = false, rec = false;
+        int voices = 0, selected = 0, page = 0, length = 0, param = 0;
+        std::string hint, hintValue;  // what the held button will do
+        std::string prompt;           // a press to be made again
+        std::string turned, turnedValue;  // what an encoder just changed
+    };
+
+    PadController(DrumHost& host, ControlNames names, const char* layout, int paramsShown);
+
+    // For feed(), with the mutex held. Voices to trigger are added to `hits`.
+    void strike(int pad, std::vector<int>& hits);
+    void key(int voice, std::vector<int>& hits);  // plays and selects
+    void press(int button, bool down);
+    void turn(int encoder, int delta);
+    void consume();  // what is held was used: letting go is not a press
+    bool woken();    // whether the app should be woken
+
+    // The pad counted from the top left, 0-15.
+    virtual int number(int pad) const = 0;
+    // App thread.
+    virtual std::vector<Report> draw(const View& view) = 0;
+    // With the mutex held: forget what was held and what was sent.
+    virtual void reset() = 0;
+
+    DrumHost& m_host;
+    std::mutex m_mutex;  // everything below, and a unit's input state
 
 private:
     struct Action {
@@ -207,44 +231,60 @@ private:
         int voice = 0, value = 0;
         bool confirm = false;
         std::string label = {};
+        int encoder = -1;
     };
-    void pad(int index);
-    void button(int button, bool down);
-    void turn(int delta);
-    void emit(const Gesture& g, int voice, int value);
-    void timers();              // long and double presses
+    void emit(const Gesture& g, int voice, int value, int encoder = -1);
+    void timers();  // long and double presses
     bool supported(const std::string& action) const;
     bool usable(int button) const;
-    // The last pressed of the held buttons that take the pads or the encoder, or -1.
+    // The last pressed of the held buttons that take the pads or an encoder, or -1.
     int modifier() const;
     bool can(unsigned f) const { return (m_features & f) != 0; }
     void apply(const Action& a);
     bool confirmed(const Action& a, const std::string& what);
     void unsolo();
 
-    DrumHost& m_host;
-    std::mutex m_mutex;  // everything below
+    const ControlNames m_names;
+    const int m_stride;  // parameters shown at once
     std::vector<Action> m_actions;
     Layout m_layout;
     std::set<std::string> m_custom;  // the app's own actions that it handles
     std::vector<int> m_order;        // held buttons, the first pressed first
-    bool m_used[mikro::kButtons] = {};  // something else happened while held
-    double m_downAt[mikro::kButtons] = {}, m_doubleUntil[mikro::kButtons] = {};
+    std::vector<uint8_t> m_used;     // something else happened while held
+    std::vector<uint8_t> m_down;
+    std::vector<double> m_downAt, m_doubleUntil;
     bool m_steps = false, m_rec = false;
-    bool m_changed = false;  // a pad or button since the last report
+    bool m_changed = false;  // a pad or button since the last wake
     int m_selected = 0, m_page = 0, m_param = 0, m_voices = 0;
     int m_copyFrom = -1;
     unsigned m_features = 0;
-    bool m_padDown[mikro::kPads] = {};
-    bool m_buttonDown[mikro::kButtons] = {};
-    int m_encoder = -1;
     // the app thread's alone
     std::function<double()> m_now;
-    std::string m_readout, m_prompt;
+    std::string m_readout, m_prompt, m_turned, m_turnedValue;
     Action m_pending;
     double m_deadline = 0;
-    int m_solo = -1;
-    std::vector<bool> m_mutedBefore;
+    SoloState m_ownSolo;
+    SoloState* m_solo = &m_ownSolo;
+};
+
+// The Maschine Mikro MK2.
+class Controller : public PadController {
+public:
+    explicit Controller(DrumHost& host);
+    int vendorId() const override { return mikro::kVendorId; }
+    int productId() const override { return mikro::kProductId; }
+    const char* name() const override { return "Maschine Mikro MK2"; }
+    void feed(const uint8_t* data, size_t size) override;
+    std::vector<Report> dark() const override;
+
+private:
+    int number(int pad) const override { return (3 - pad / 4) * 4 + pad % 4; }
+    std::vector<Report> draw(const View& view) override;
+    void reset() override;
+
+    bool m_padDown[mikro::kPads] = {};
+    int m_encoder = -1;
+    // the app thread's alone
     Report m_lights;
     std::vector<Report> m_screen;
 };
@@ -278,6 +318,9 @@ private:
     std::string m_keyShown[deck::kKeys], m_zoneShown[deck::kDials];
 };
 
+class LaunchkeyController;  // launchkey.h
+class MidiUnit;             // midi.h
+
 // The units themselves: finds them, reads them, writes them, and survives replugs.
 class Device {
 public:
@@ -289,13 +332,17 @@ public:
     void poll();
     Controller& controller() { return m_controller; }
     DeckController& deck() { return m_deck; }
+    LaunchkeyController& launchkey() { return *m_launchkey; }
 
 private:
     struct Impl;
     std::mutex m_triggers;
+    SoloState m_solo;
     Controller m_controller;
     DeckController m_deck;
+    std::unique_ptr<LaunchkeyController> m_launchkey;
     std::unique_ptr<Impl> m_impl, m_deckImpl;
+    std::unique_ptr<MidiUnit> m_midi;
 };
 
 }  // namespace opsl::drumpad

@@ -28,6 +28,8 @@
 #include "Fonts.hpp"
 #include "Mikro.hpp"
 #include "mikro_layout_app.h"
+#include "launchkey.h"
+#include "launchkey_layout_app.h"
 #include "Projects.hpp"
 #include "Saver.hpp"
 #include "Session.hpp"
@@ -260,6 +262,15 @@ int main(int argc, char** argv) {
 		std::string why;
 		if (j.contains("gestures") && !mikro.controller().setLayout(j.dump(), &why))
 			std::fprintf(stderr, "mikro.layout.json: %s\n", why.c_str());
+	}
+	// A Launchkey Mini MK4 25's, the same way.
+	mikro.launchkey().setLayout(kLaunchkeyLayout);
+	{
+		nlohmann::json j;
+		appcfg::loadLayered("launchkey.layout.json", j);
+		std::string why;
+		if (j.contains("gestures") && !mikro.launchkey().setLayout(j.dump(), &why))
+			std::fprintf(stderr, "launchkey.layout.json: %s\n", why.c_str());
 	}
 	{
 		nlohmann::json j;

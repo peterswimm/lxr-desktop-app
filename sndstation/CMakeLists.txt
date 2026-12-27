@@ -63,7 +63,7 @@ add_subdirectory(third_party/fux-fonts EXCLUDE_FROM_ALL)
 set(LXR_MANUAL_URL "https://fuxcapacity.com/lxr/")
 set(LXR_PACKAGE_VERSION "${PROJECT_VERSION}" CACHE STRING "the version the ABOUT screen shows")
 
-# A Maschine Mikro MK2 as the panel: a copy of Toilville/opsl's drivers/drumpad at
+# A Maschine Mikro MK2, a Stream Deck + or a Launchkey Mini MK4 25 as the panel: a copy of Toilville/opsl's drivers/drumpad at
 # the commit its VENDORED.txt names.
 add_subdirectory(third_party/opsl-drumpad EXCLUDE_FROM_ALL)
 
@@ -72,6 +72,11 @@ file(READ mikro.layout.json MIKRO_LAYOUT)
 file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/gen/mikro_layout_app.h
      "#pragma once\nconstexpr const char* kMikroLayout = R\"json(${MIKRO_LAYOUT})json\";\n")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/mikro.layout.json)
+# The Launchkey's (launchkey.layout.json), the same way.
+file(READ launchkey.layout.json LAUNCHKEY_LAYOUT)
+file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/gen/launchkey_layout_app.h
+     "#pragma once\nconstexpr const char* kLaunchkeyLayout = R\"json(${LAUNCHKEY_LAYOUT})json\";\n")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/launchkey.layout.json)
 
 add_library(lxr-app STATIC src/Engine.cpp src/Pages.cpp src/Session.cpp src/Starter.cpp src/Projects.cpp
             src/Saver.cpp src/App.cpp src/Fonts.cpp
