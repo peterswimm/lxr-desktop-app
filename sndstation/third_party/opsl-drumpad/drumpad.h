@@ -1,5 +1,5 @@
-// A Maschine Mikro MK2 as a drum machine's panel: the same behaviour in every
-// app that uses it.
+// A Maschine Mikro MK2 or a Stream Deck + as a drum machine's panel: the same
+// behaviour in every app that uses it.
 //
 // An app implements DrumHost, then:
 //
@@ -35,6 +35,18 @@
 // Erase and Scene ask for the same press again within two seconds. What an app
 // cannot do (DrumHost::features) is left unlit and the button does nothing.
 //
+// The Stream Deck + has 8 keys, so voices and steps come in pages of 8:
+//                    voices (default)              steps
+//     keys           play and select a voice       steps of the voice, 1 top left
+//     push dial 1    start / stop
+//     push dial 2    to steps / to voices
+//     push dial 3    mute / unmute the selected voice
+//     push dial 4    select the next voice, without playing it
+//     turn a dial    one of the selected voice's parameters, as the strip shows
+//     swipe strip    previous / next page; past the last voices, the next bank
+//     tap strip      next four parameters
+//     hold strip     restart
+//
 // drumpad_c.h is the same for programs that are not C++.
 //
 // Threads: DrumHost::trigger and wake are called on the device's reader thread, as soon
@@ -42,7 +54,8 @@
 // from poll(), on the app's own thread.
 //
 // Build: CMakeLists.txt (target opsl_drumpad; C++17, hidraw on Linux, IOKit on
-// macOS). Linux needs access to the hidraw node: 70-maschine-mikro.rules.
+// macOS). Linux needs access to the hidraw node: 70-maschine-mikro.rules
+// (both units).
 // Do not run another program that reads the same unit at the same time.
 //
 // SPDX-License-Identifier: Unlicense
@@ -56,6 +69,7 @@
 #include <string>
 #include <vector>
 
+#include "deck_surface.h"
 #include "mikro_surface.h"
 
 namespace opsl::drumpad {
@@ -131,22 +145,49 @@ struct DrumHost {
 
 using Report = std::vector<uint8_t>;  // its first byte is the report id
 
-// The behaviour, with no I/O.
-class Controller {
+// One kind of unit's behaviour, with no I/O.
+class Panel {
+public:
+    virtual ~Panel() = default;
+    virtual int vendorId() const = 0;
+    virtual int productId() const = 0;
+    virtual const char* name() const = 0;
+    // One input report, from the reader thread.
+    virtual void feed(const uint8_t* data, size_t size) = 0;
+    // App thread: apply what the panel asked for, then return the reports that
+    // bring the unit's lights and screen up to date (only those that changed).
+    virtual std::vector<Report> poll() = 0;
+    // A unit was plugged in: nothing is held, everything needs sending.
+    virtual void attached() = 0;
+    // The reports that turn every light and the screen off.
+    virtual std::vector<Report> dark() const = 0;
+    // Held around DrumHost::trigger, so that two units never call it at once.
+    void shareTriggers(std::mutex* m) { m_triggers = m; }
+
+protected:
+    void hit(DrumHost& host, int voice) {
+        std::unique_lock<std::mutex> lock;
+        if (m_triggers) lock = std::unique_lock<std::mutex>(*m_triggers);
+        host.trigger(voice);
+    }
+
+private:
+    std::mutex* m_triggers = nullptr;
+};
+
+// The Maschine Mikro MK2.
+class Controller : public Panel {
 public:
     explicit Controller(DrumHost& host);
     // Seconds, for the confirmations; a test replaces it.
     void setClock(std::function<double()> now) { m_now = std::move(now); }
-
-    // One input report, from the reader thread.
-    void feed(const uint8_t* data, size_t size);
-    // App thread: apply what the panel asked for, then return the reports that
-    // bring the unit's lights and screen up to date (only those that changed).
-    std::vector<Report> poll();
-    // A unit was plugged in: nothing is held, everything needs sending.
-    void attached();
-    // The reports that turn every light and the screen off.
-    static std::vector<Report> dark();
+    int vendorId() const override { return mikro::kVendorId; }
+    int productId() const override { return mikro::kProductId; }
+    const char* name() const override { return "Maschine Mikro MK2"; }
+    void feed(const uint8_t* data, size_t size) override;
+    std::vector<Report> poll() override;
+    void attached() override;
+    std::vector<Report> dark() const override;
 
 private:
     struct Action {
@@ -190,7 +231,36 @@ private:
     std::vector<Report> m_screen;
 };
 
-// The unit itself: finds it, reads it, writes it, and survives replugs.
+// The Stream Deck +.
+class DeckController : public Panel {
+public:
+    explicit DeckController(DrumHost& host) : m_host(host) {}
+    int vendorId() const override { return deck::kVendorId; }
+    int productId() const override { return deck::kProductId; }
+    const char* name() const override { return "Stream Deck +"; }
+    void feed(const uint8_t* data, size_t size) override;
+    std::vector<Report> poll() override;
+    void attached() override;
+    std::vector<Report> dark() const override;
+
+private:
+    struct Action {
+        enum Kind { Toggle, Page, Play, Restart, Mute, NextVoice, ParamPage, Nudge } kind;
+        int voice = 0, value = 0, param = 0;
+    };
+
+    DrumHost& m_host;
+    std::mutex m_mutex;  // everything below
+    std::vector<Action> m_actions;
+    bool m_steps = false, m_changed = false;
+    int m_selected = 0, m_voicePage = 0, m_stepPage = 0, m_paramPage = 0, m_voices = 0;
+    bool m_keyDown[deck::kKeys] = {};
+    bool m_pushDown[deck::kDials] = {};
+    // What each key and each dial's part of the strip shows, as last sent.
+    std::string m_keyShown[deck::kKeys], m_zoneShown[deck::kDials];
+};
+
+// The units themselves: finds them, reads them, writes them, and survives replugs.
 class Device {
 public:
     explicit Device(DrumHost& host);
@@ -200,11 +270,14 @@ public:
     bool connected() const;
     void poll();
     Controller& controller() { return m_controller; }
+    DeckController& deck() { return m_deck; }
 
 private:
     struct Impl;
+    std::mutex m_triggers;
     Controller m_controller;
-    std::unique_ptr<Impl> m_impl;
+    DeckController m_deck;
+    std::unique_ptr<Impl> m_impl, m_deckImpl;
 };
 
 }  // namespace opsl::drumpad

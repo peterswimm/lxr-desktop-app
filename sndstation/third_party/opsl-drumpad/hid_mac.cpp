@@ -12,14 +12,14 @@
 namespace opsl::drumpad {
 
 struct Device::Impl {
-    Controller& controller;
+    Panel& controller;
     std::atomic<bool> run{false}, open{false};
     std::mutex mutex;  // device, for writers against removal
     IOHIDDeviceRef device = nullptr;
     uint8_t buffer[512] = {};
     std::thread thread;
 
-    explicit Impl(Controller& c) : controller(c) {}
+    explicit Impl(Panel& c) : controller(c) {}
 
     void write(const std::vector<Report>& reports) {
         std::lock_guard<std::mutex> lock(mutex);
@@ -38,7 +38,7 @@ struct Device::Impl {
         auto* self = static_cast<Impl*>(context);
         if (self->device) return;  // one unit
         if (IOHIDDeviceOpen(d, kIOHIDOptionsTypeNone) != kIOReturnSuccess) {
-            std::fprintf(stderr, "drumpad: cannot open the Mikro\n");
+            std::fprintf(stderr, "drumpad: cannot open the %s\n", self->controller.name());
             return;
         }
         self->controller.attached();
@@ -60,7 +60,7 @@ struct Device::Impl {
 
     void loop() {
         IOHIDManagerRef manager = IOHIDManagerCreate(kCFAllocatorDefault, kIOHIDOptionsTypeNone);
-        const int ids[2] = {mikro::kVendorId, mikro::kProductId};
+        const int ids[2] = {controller.vendorId(), controller.productId()};
         const void* keys[2] = {CFSTR(kIOHIDVendorIDKey), CFSTR(kIOHIDProductIDKey)};
         CFNumberRef numbers[2] = {CFNumberCreate(nullptr, kCFNumberIntType, &ids[0]),
                                   CFNumberCreate(nullptr, kCFNumberIntType, &ids[1])};
@@ -72,7 +72,7 @@ struct Device::Impl {
         IOHIDManagerRegisterDeviceRemovalCallback(manager, removed, this);
         IOHIDManagerScheduleWithRunLoop(manager, CFRunLoopGetCurrent(), kCFRunLoopDefaultMode);
         while (run) CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.1, false);
-        write(Controller::dark());
+        write(controller.dark());
         {
             std::lock_guard<std::mutex> lock(mutex);
             open = false;
@@ -90,23 +90,31 @@ struct Device::Impl {
     }
 };
 
-Device::Device(DrumHost& host) : m_controller(host), m_impl(new Impl(m_controller)) {}
+Device::Device(DrumHost& host)
+    : m_controller(host),
+      m_deck(host),
+      m_impl(new Impl(m_controller)),
+      m_deckImpl(new Impl(m_deck)) {
+    m_controller.shareTriggers(&m_triggers);
+    m_deck.shareTriggers(&m_triggers);
+}
 Device::~Device() { stop(); }
 
 void Device::start() {
-    if (m_impl->run.exchange(true)) return;
-    m_impl->thread = std::thread([this] { m_impl->loop(); });
+    for (Impl* unit : {m_impl.get(), m_deckImpl.get()})
+        if (!unit->run.exchange(true)) unit->thread = std::thread([unit] { unit->loop(); });
 }
 
 void Device::stop() {
-    if (!m_impl->run.exchange(false)) return;
-    m_impl->thread.join();
+    for (Impl* unit : {m_impl.get(), m_deckImpl.get()})
+        if (unit->run.exchange(false)) unit->thread.join();
 }
 
-bool Device::connected() const { return m_impl->open; }
+bool Device::connected() const { return m_impl->open || m_deckImpl->open; }
 
 void Device::poll() {
-    if (m_impl->open) m_impl->write(m_controller.poll());
+    for (Impl* unit : {m_impl.get(), m_deckImpl.get()})
+        if (unit->open) unit->write(unit->controller.poll());
 }
 
 }  // namespace opsl::drumpad

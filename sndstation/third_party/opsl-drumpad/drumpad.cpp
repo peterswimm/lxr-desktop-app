@@ -143,7 +143,7 @@ void Controller::feed(const uint8_t* data, size_t size) {
         used = !m_actions.empty() || m_changed;
         m_changed = false;
     }
-    for (int voice : hits) m_host.trigger(voice);
+    for (int voice : hits) hit(m_host, voice);
     if (used) m_host.wake();
 }
 
@@ -499,7 +499,7 @@ void Controller::attached() {
     m_host.wake();
 }
 
-std::vector<Report> Controller::dark() {
+std::vector<Report> Controller::dark() const {
     const std::string lines[4];
     std::vector<Report> out = screen(lines);
     out.push_back(blankLights());

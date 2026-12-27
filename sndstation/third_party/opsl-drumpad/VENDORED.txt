@@ -1,3 +1,4 @@
-drivers/drumpad from Toilville/opsl at ef027e1 (branch claude/drumpad-buttons, not merged yet),
-without tests/, example.cpp and gen.py. Public domain (Unlicense); font.h is
-SIL OFL 1.1. Replace the whole folder from opsl; do not edit it here.
+drivers/drumpad from Toilville/opsl at 3dcb80a (main),
+without tests/, example.cpp and gen.py. Public domain (Unlicense);
+font.h and deck_font.h are SIL OFL 1.1. Replace the whole folder from opsl; do not
+edit it here.

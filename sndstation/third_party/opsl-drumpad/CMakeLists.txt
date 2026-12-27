@@ -1,9 +1,9 @@
-# opsl_drumpad: the Maschine Mikro MK2 as a drum machine's panel (drumpad.h).
+# opsl_drumpad: the Maschine Mikro MK2 and the Stream Deck + as a drum machine's panel (drumpad.h).
 # An app adds this directory and links opsl_drumpad.
 cmake_minimum_required(VERSION 3.16)
 project(opsl_drumpad LANGUAGES CXX)
 
-add_library(opsl_drumpad STATIC drumpad.cpp drumpad_c.cpp)
+add_library(opsl_drumpad STATIC drumpad.cpp deck.cpp drumpad_c.cpp)
 target_include_directories(opsl_drumpad PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_features(opsl_drumpad PUBLIC cxx_std_17)
 
