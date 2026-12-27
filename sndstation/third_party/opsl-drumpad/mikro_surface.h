@@ -47,6 +47,37 @@ enum Button {
     kButtons
 };
 
+constexpr const char* kButtonNames[] = {
+    "buttons/F1",
+    "buttons/F2",
+    "buttons/F3",
+    "buttons/Control",
+    "buttons/Nav",
+    "buttons/NavLeft",
+    "buttons/NavRight",
+    "buttons/Main",
+    "buttons/Browse",
+    "buttons/Sampling",
+    "buttons/NoteRepeat",
+    "buttons/Restart",
+    "buttons/StepLeft",
+    "buttons/StepRight",
+    "buttons/Grid",
+    "buttons/Play",
+    "buttons/Rec",
+    "buttons/Erase",
+    "buttons/Shift",
+    "buttons/Scene",
+    "buttons/Pattern",
+    "buttons/PadMode",
+    "buttons/View",
+    "buttons/Duplicate",
+    "buttons/Select",
+    "buttons/Solo",
+    "buttons/Mute",
+    "group/Group",
+    "encoder_push/Encoder",
+};
 constexpr int kButtonBits[] = {31, 30, 29, 28, 27, 26, 25, 24, 22, 21, 20, 15, 14, 13, 12, 11, 10, 9, 8, 39, 38, 37, 36, 35, 34, 33, 32, 23, 19};
 constexpr int kEncoderReport = 1;
 constexpr int kEncoderOffset = 5;

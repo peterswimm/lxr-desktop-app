@@ -27,6 +27,7 @@
 #include "Engine.hpp"
 #include "Fonts.hpp"
 #include "Mikro.hpp"
+#include "mikro_layout_app.h"
 #include "Projects.hpp"
 #include "Saver.hpp"
 #include "Session.hpp"
@@ -248,6 +249,15 @@ int main(int argc, char** argv) {
 	// A plugged-in Mikro is a second panel, unless settings.json says "mikro": false.
 	MikroPanel panel(app, engine);
 	opsl::drumpad::Device mikro(panel);
+	// The buttons as mikro.layout.json maps them; one in the config folder wins.
+	mikro.controller().setLayout(kMikroLayout);
+	{
+		nlohmann::json j;
+		appcfg::loadLayered("mikro.layout.json", j);
+		std::string why;
+		if (j.contains("gestures") && !mikro.controller().setLayout(j.dump(), &why))
+			std::fprintf(stderr, "mikro.layout.json: %s\n", why.c_str());
+	}
 	{
 		nlohmann::json j;
 		appcfg::loadLayered("settings.json", j);

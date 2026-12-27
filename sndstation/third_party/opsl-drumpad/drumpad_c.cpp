@@ -73,6 +73,12 @@ struct CHost : opsl::drumpad::DrumHost {
     void loadKit(int k) override { c.load_kit(c.user, k); }
     void toggleSolo(int v) override { c.toggle_solo(c.user, v); }
     bool soloed(int v) override { return c.soloed(c.user, v) != 0; }
+    bool handles(const std::string& a) override { return c.handles && c.handles(c.user, a.c_str()) != 0; }
+    std::string act(const std::string& a, int value) override {
+        char out[kText] = {};
+        c.act(c.user, a.c_str(), value, out, sizeof out);
+        return out;
+    }
 };
 
 }  // namespace
@@ -90,6 +96,12 @@ void opsl_drumpad_free(opsl_drumpad* pad) { delete pad; }
 void opsl_drumpad_start(opsl_drumpad* pad) { pad->device.start(); }
 int opsl_drumpad_connected(const opsl_drumpad* pad) { return pad->device.connected(); }
 void opsl_drumpad_poll(opsl_drumpad* pad) { pad->device.poll(); }
+int opsl_drumpad_set_layout(opsl_drumpad* pad, const char* json, char* error, size_t size) {
+    std::string why;
+    const bool ok = pad->device.controller().setLayout(json, &why);
+    if (error && size) error[why.copy(error, size - 1)] = 0;
+    return ok;
+}
 void opsl_drumpad_simulate(opsl_drumpad* pad, const uint8_t* report, size_t size) {
     pad->device.controller().feed(report, size);
     pad->device.controller().poll();

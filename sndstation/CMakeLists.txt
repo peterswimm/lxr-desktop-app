@@ -67,6 +67,12 @@ set(LXR_PACKAGE_VERSION "${PROJECT_VERSION}" CACHE STRING "the version the ABOUT
 # the commit its VENDORED.txt names.
 add_subdirectory(third_party/opsl-drumpad EXCLUDE_FROM_ALL)
 
+# The Mikro's button mapping (mikro.layout.json), built into the program.
+file(READ mikro.layout.json MIKRO_LAYOUT)
+file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/gen/mikro_layout_app.h
+     "#pragma once\nconstexpr const char* kMikroLayout = R\"json(${MIKRO_LAYOUT})json\";\n")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/mikro.layout.json)
+
 add_library(lxr-app STATIC src/Engine.cpp src/Pages.cpp src/Session.cpp src/Starter.cpp src/Projects.cpp
             src/Saver.cpp src/App.cpp src/Fonts.cpp
             src/Mikro.cpp)
@@ -77,6 +83,7 @@ target_compile_definitions(lxr-app PRIVATE LXR_SOURCE_FONT_DIR="${LXR_FONT_DIR}"
                            LXR_VERSION="${LXR_PACKAGE_VERSION}")
 
 add_executable(lxr src/main.cpp)
+target_include_directories(lxr PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/gen)
 target_link_libraries(lxr PRIVATE lxr-app nlohmann_json::nlohmann_json)
 target_compile_options(lxr PRIVATE -Wall -Wextra)
 
@@ -94,6 +101,7 @@ if (LXR_SNDSTATION_TESTS)
     add_test(NAME lxr-projects COMMAND test_lxr_projects)
     add_executable(test_lxr_mikro tests/test_lxr_mikro.cpp)
     target_link_libraries(test_lxr_mikro PRIVATE lxr-app)
+    target_include_directories(test_lxr_mikro PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/gen)
     add_test(NAME lxr-mikro COMMAND test_lxr_mikro)
     add_test(NAME lxr-shots
             COMMAND ${CMAKE_COMMAND} -DAPP=$<TARGET_FILE:lxr> -DDIR=${CMAKE_CURRENT_BINARY_DIR}/shots

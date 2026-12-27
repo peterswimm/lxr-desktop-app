@@ -7,6 +7,7 @@
 #include "Engine.hpp"
 #include "Mikro.hpp"
 #include "Session.hpp"
+#include "mikro_layout_app.h"
 
 using namespace lxrapp;
 
@@ -95,6 +96,10 @@ int main() {
 	for (int tr = 0; tr < 7; tr++)
 		for (int slot = 0; slot < 3; slot++) CHECK(mikro.favourite(tr, slot) >= 0);
 	CHECK(mikro.param(5, mikro.favourite(5, 2)).name == "Closed");
+
+	opsl::drumpad::Controller controller(mikro);
+	std::string why;
+	CHECK(controller.setLayout(kMikroLayout, &why));
 
 	if (!failures) std::printf("test_lxr_mikro: ok\n");
 	return failures ? 1 : 0;

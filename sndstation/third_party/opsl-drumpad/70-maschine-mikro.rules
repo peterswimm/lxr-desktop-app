@@ -1,3 +1,5 @@
 # Lets the logged-in user and the "input" group use a Maschine Mikro MK2.
 # Install: sudo cp 70-maschine-mikro.rules /etc/udev/rules.d/ && sudo udevadm control --reload
 KERNEL=="hidraw*", ATTRS{idVendor}=="17cc", ATTRS{idProduct}=="1200", MODE="0660", GROUP="input", TAG+="uaccess"
+# The same for a Stream Deck +.
+KERNEL=="hidraw*", ATTRS{idVendor}=="0fd9", ATTRS{idProduct}=="0084", MODE="0660", GROUP="input", TAG+="uaccess"
