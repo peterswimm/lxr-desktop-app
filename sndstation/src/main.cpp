@@ -215,9 +215,11 @@ int main(int argc, char** argv) {
 	// The instrument, from the session file (not in a headless run, which draws the
 	// demo), before the audio starts: nothing else touches it yet.
 	Engine engine;
-	std::string why;
-	if (wo.headless || fresh || !loadSession(session, engine.instrument(), &why)) {
-		if (!wo.headless && !fresh) std::printf("lxr: %s (%s): starting from the init kit\n", session.c_str(), why.c_str());
+	Opened opened;
+	if (!wo.headless && !fresh) opened = openSession(session, engine.instrument());
+	if (opened.state != Opened::Loaded) {
+		if (!wo.headless && !fresh)
+			std::printf("lxr: %s (%s): starting from the init kit\n", session.c_str(), opened.why.c_str());
 		starterSet(engine.instrument());
 		applyAppSettings(engine.instrument());
 	} else {
@@ -245,6 +247,7 @@ int main(int argc, char** argv) {
 	MidiOut midiOut(engine);
 
 	Saver saver(engine, app, session, untitled);
+	saver.started(opened);
 	// A plugged-in Mikro is a second panel, unless settings.json says "mikro": false.
 	MikroPanel panel(app, engine);
 	opsl::drumpad::Device mikro(panel);
@@ -295,7 +298,7 @@ int main(int argc, char** argv) {
 	engine.collect();
 	session = saver.session();
 	std::string err;
-	if (writeSession(session, engine.instrument().saveState(), &err)) std::printf("lxr: saved %s\n", session.c_str());
+	if (saver.write(session, engine.instrument().saveState(), &err)) std::printf("lxr: saved %s\n", session.c_str());
 	else std::fprintf(stderr, "lxr: could not save %s: %s\n", session.c_str(), err.c_str());
 	return 0;   // in a sndstation session, the launcher comes back
 }

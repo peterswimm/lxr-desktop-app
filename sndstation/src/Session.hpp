@@ -23,9 +23,29 @@ void starterSet(lxr::LxrInstrument& in);
 // A fresh instrument: the init kit, the starter set, the app's settings.
 std::unique_ptr<lxr::LxrInstrument> freshInstrument();
 
-// Read a session into `in`. False when there is no file or it is not a session.
+// Read a session into `in`. False, and `in` as it was, when there is no file or it is not
+// a session this version reads.
 bool loadSession(const std::string& path, lxr::LxrInstrument& in, std::string* why = nullptr);
 // Write `text` to `path` through a temporary file, so a crash mid-write keeps the old one.
 bool writeSession(const std::string& path, const std::string& text, std::string* why = nullptr);
+
+// Move the file in `path`, byte for byte, to <path>.unreadable (or .unreadable-2, -3 ...:
+// never over one kept before), its new name in `kept`; nothing to do when there is no
+// file. False, and why, when it cannot be moved: then `path` must not be written.
+bool keepAside(const std::string& path, std::string* kept = nullptr, std::string* why = nullptr);
+// Before writing over a file that was not loaded: keepAside() when it is not a session
+// this version reads; a session stays (true, `kept` empty).
+bool keepUnreadable(const std::string& path, std::string* kept = nullptr, std::string* why = nullptr);
+
+// The session the app starts on.
+struct Opened {
+	enum State { Loaded, Missing, Kept, NotKept };
+	State state = Missing;
+	std::string path;
+	std::string why;    // when not Loaded
+	std::string kept;   // Kept: the file's new name
+};
+// loadSession(), and keepAside() for a file that does not load.
+Opened openSession(const std::string& path, lxr::LxrInstrument& in);
 
 } // namespace lxrapp

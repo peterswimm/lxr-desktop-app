@@ -6,8 +6,6 @@
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
-#include <fstream>
-#include <sstream>
 
 #include <unistd.h>
 
@@ -36,20 +34,97 @@ std::unique_ptr<lxr::LxrInstrument> starterInstrument(const StarterProject& p) {
 
 std::unique_ptr<lxr::LxrInstrument> freshInstrument() { return starterInstrument(starterProjects()[0]); }
 
-bool loadSession(const std::string& path, lxr::LxrInstrument& in, std::string* why) {
-	std::ifstream f(path, std::ios::binary);
+namespace {
+
+// all of the file, or false: never a part of it
+bool readFile(const std::string& path, std::string* text, std::string* why) {
+	FILE* f = std::fopen(path.c_str(), "rb");
 	if (!f) {
+		if (why) *why = std::strerror(errno);
+		return false;
+	}
+	char buf[4096];
+	size_t n;
+	while ((n = std::fread(buf, 1, sizeof buf, f)) > 0) text->append(buf, n);
+	const bool ok = !std::ferror(f);
+	if (!ok && why) *why = std::strerror(errno);
+	std::fclose(f);
+	return ok;
+}
+
+bool noFile(const std::string& path) {
+	std::error_code ec;
+	return std::filesystem::status(path, ec).type() == std::filesystem::file_type::not_found;
+}
+
+} // namespace
+
+bool loadSession(const std::string& path, lxr::LxrInstrument& in, std::string* why) {
+	if (noFile(path)) {
 		if (why) *why = "no session yet";
 		return false;
 	}
-	std::stringstream ss;
-	ss << f.rdbuf();
-	if (!in.loadState(ss.str())) {
-		if (why) *why = "not an LXR session";
+	std::string text;
+	if (!readFile(path, &text, why)) return false;
+	if (!in.loadState(text)) {
+		if (why) *why = "not an LXR session this version reads";
 		return false;
 	}
 	applyAppSettings(in);
 	return true;
+}
+
+bool keepAside(const std::string& path, std::string* kept, std::string* why) {
+	namespace fs = std::filesystem;
+	if (kept) kept->clear();
+	if (noFile(path)) return true;
+	std::error_code ec;
+	if (!fs::is_regular_file(path, ec)) {
+		if (why) *why = ec ? ec.message() : "not a file";
+		return false;
+	}
+	std::string to = path + ".unreadable";
+	for (int k = 2;; k++) {
+		const fs::file_type there = fs::symlink_status(to, ec).type();
+		if (there == fs::file_type::not_found) break;
+		if (there == fs::file_type::none) {
+			if (why) *why = ec.message();
+			return false;
+		}
+		to = path + ".unreadable-" + std::to_string(k);
+	}
+	// a move, not a copy: the same bytes, even of a file that cannot be read
+	fs::rename(path, to, ec);
+	if (ec) {
+		if (why) *why = ec.message();
+		return false;
+	}
+	if (kept) *kept = to;
+	return true;
+}
+
+bool keepUnreadable(const std::string& path, std::string* kept, std::string* why) {
+	if (kept) kept->clear();
+	lxr::LxrInstrument probe;
+	return loadSession(path, probe) || keepAside(path, kept, why);
+}
+
+Opened openSession(const std::string& path, lxr::LxrInstrument& in) {
+	Opened o;
+	o.path = path;
+	if (loadSession(path, in, &o.why)) {
+		o.state = Opened::Loaded;
+		return o;
+	}
+	if (noFile(path)) return o;
+	std::string why;
+	if (keepAside(path, &o.kept, &why)) {
+		o.state = Opened::Kept;
+	} else {
+		o.state = Opened::NotKept;
+		o.why += "; could not keep it: " + why;
+	}
+	return o;
 }
 
 bool writeSession(const std::string& path, const std::string& text, std::string* why) {
