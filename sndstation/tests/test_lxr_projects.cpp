@@ -3,7 +3,7 @@
 // deleting and the project remembered; and PROJECT's Save as, Load (a project of one's
 // own and a starter, which opens as a copy), the list's rename and delete, and New
 // session, through the app and the Saver, with the audio thread stood in for by
-// render(). HOME and the XDG folders are the test's own.
+// render(); and files that do not load, which are kept. HOME and the XDG folders are the test's own.
 #include <sndstation/appcfg.h>
 
 #include <cstdio>
@@ -312,6 +312,87 @@ void testSwitching() {
 	CHECK(bpmIn(mine) == 140);   // MY BEAT kept
 }
 
+std::string bytesOf(const std::string& path) {
+	std::ifstream f(path, std::ios::binary);
+	return {std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>()};
+}
+
+void put(const std::string& path, const std::string& bytes) {
+	fs::create_directories(fs::path(path).parent_path());
+	std::ofstream(path, std::ios::binary | std::ios::trunc) << bytes;
+}
+
+// A file that does not load: not half loaded, kept byte for byte under a name of its own,
+// and, when it cannot be kept, not written over.
+void testUnreadable() {
+	const std::string untitled = sndstation::appcfg::userPath("session.lxr");
+	const std::string good = freshInstrument()->saveState();
+	std::string newer = good;
+	newer.replace(0, 5, "LXR 2");
+	const std::string torn = good.substr(0, good.find("pat 3 ") + 9);   // cut off in a line
+	const std::string garbled = good + "p 1 x\n";
+
+	for (const std::string& bad : {newer, torn, garbled, std::string("LXR 10\n"), std::string()}) {
+		auto in = freshInstrument();
+		in->setParam(lxr::kIdBpm, 99);
+		const std::string before = in->saveState();
+		CHECK(!in->loadState(bad));
+		CHECK(in->saveState() == before);
+	}
+
+	// no file, as on a first run: nothing kept, and a save writes it
+	std::error_code ec;
+	fs::remove(untitled, ec);
+	lxr::LxrInstrument in;
+	CHECK(openSession(untitled, in).state == Opened::Missing && !isFile(untitled + ".unreadable"));
+
+	// kept, and never over one kept before
+	put(untitled, newer);
+	Opened o = openSession(untitled, in);
+	CHECK(o.state == Opened::Kept && o.kept == untitled + ".unreadable" && !isFile(untitled));
+	CHECK(bytesOf(o.kept) == newer);
+	put(untitled, torn);
+	o = openSession(untitled, in);
+	CHECK(o.state == Opened::Kept && o.kept == untitled + ".unreadable-2" && bytesOf(o.kept) == torn);
+	CHECK(bytesOf(untitled + ".unreadable") == newer);
+
+	// New session over an untitled session that was never loaded keeps it too
+	{
+		put(untitled, garbled);
+		Rig r;
+		r.saveAs("ELSEWHERE");
+		r.app.setScreen(Screen::Project);
+		for (int i = 0; i < 9; i++) r.tap(pad::Down);
+		r.tap(pad::East);
+		r.tap(pad::East);
+		r.run();
+		CHECK(r.saver.session() == untitled && bpmIn(untitled) == 120);
+		CHECK(bytesOf(untitled + ".unreadable-3") == garbled);
+	}
+
+	// a folder that cannot be written, as a read-only card: not moved, not written over
+	const std::string dir = fs::path(untitled).parent_path().string() + "/locked";
+	const std::string locked = dir + "/session.lxr";
+	put(locked, newer);
+	if (geteuid() != 0) {
+		fs::permissions(dir, fs::perms::owner_read | fs::perms::owner_exec);
+		o = openSession(locked, in);
+		CHECK(o.state == Opened::NotKept && o.kept.empty() && bytesOf(locked) == newer);
+		Engine engine;
+		App app{engine};
+		Saver saver{engine, app, locked, untitled};
+		saver.started(o);
+		CHECK(!saver.write(locked, good));
+		CHECK(bytesOf(locked) == newer);
+		// writable again: kept first, then saved
+		fs::permissions(dir, fs::perms::owner_all);
+		CHECK(saver.write(locked, good));
+		CHECK(bytesOf(locked) == good && bytesOf(locked + ".unreadable") == newer);
+	}
+	fs::remove_all(dir, ec);
+	fs::remove(untitled, ec);
+}
+
 } // namespace
 
 int main() {
@@ -330,6 +411,7 @@ int main() {
 	testStarter();
 	testFiles(root);
 	testSwitching();
+	testUnreadable();
 
 	std::error_code ec;
 	fs::remove_all(root, ec);
