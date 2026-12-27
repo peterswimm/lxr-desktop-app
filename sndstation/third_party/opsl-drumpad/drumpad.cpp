@@ -6,6 +6,7 @@
 #include <chrono>
 
 #include "font.h"
+#include "mikro_layout.h"
 
 namespace opsl::drumpad {
 
@@ -23,8 +24,9 @@ struct Color {
 constexpr Color kOff{0, 0, 0}, kVoice{0, 20, 40}, kSelected{0, 90, kLightMax}, kMuted{40, 0, 0},
     kStepOff{6, 6, 6}, kStepOn{kLightMax, 60, 0}, kHead{kLightMax, kLightMax, kLightMax};
 constexpr int kDim = 14;           // a button that does something
-constexpr int kCoarse = 8;         // an encoder pushed in
 constexpr double kConfirm = 2.0;   // seconds to press again
+constexpr double kLong = 0.5;      // seconds held for a long press
+constexpr double kDouble = 0.3;    // seconds for the second press of a double
 
 void setPad(Report& lights, int pad, Color c) {
     const int at = kPadLights[pad];
@@ -72,19 +74,66 @@ Controller::Controller(DrumHost& host) : m_host(host) {
     m_now = [] {
         return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
     };
+    std::string error;
+    Layout::parse(mikro::kDefaultLayout, m_layout, error);
 }
 
-Controller::Held Controller::held() const {
-    auto down = [this](int b) { return m_buttonDown[b]; };
-    if (down(kMute)) return Held::Mute;
-    if (down(kSolo)) return Held::Solo;
-    if (down(kErase) && (can(kCanErase) || can(kCanClearAll))) return Held::Erase;
-    if (down(kDuplicate) && can(kCanCopy)) return Held::Duplicate;
-    if (down(kPattern) && can(kCanPatterns)) return Held::Pattern;
-    if (down(kGrid) && (can(kCanLength) || can(kCanSwing))) return Held::Grid;
-    if (down(kScene) && can(kCanKits)) return Held::Scene;
-    if (down(kShift) || down(kSelect)) return Held::Select;
-    return Held::None;
+bool Controller::setLayout(const std::string& json, std::string* error) {
+    Layout layout;
+    std::string why;
+    if (!Layout::parse(json, layout, why)) {
+        if (error) *error = why;
+        return false;
+    }
+    std::lock_guard<std::mutex> lock(m_mutex);
+    m_layout = std::move(layout);
+    return true;
+}
+
+bool Controller::supported(const std::string& a) const {
+    static const std::pair<const char*, unsigned> needs[] = {
+        {"erase_voice", kCanErase}, {"clear_pattern", kCanClearAll}, {"copy_voice", kCanCopy},
+        {"pattern", kCanPatterns},  {"length", kCanLength},          {"swing", kCanSwing},
+        {"tempo", kCanTempo},       {"level", kCanLevel},            {"favourite", kCanFavourites},
+        {"view_next", kCanViews},   {"kit", kCanKits}};
+    for (const auto& [name, feature] : needs)
+        if (a == name) return can(feature);
+    for (const char* name : {"select", "mute", "solo", "steps_mode", "record", "play", "restart", "step",
+                             "param_step", "bank_next", "param", "voice", "coarse"})
+        if (a == name) return true;
+    return m_custom.count(a) != 0;
+}
+
+bool Controller::usable(int b) const {
+    const ControlMap& c = m_layout.buttons[b];
+    for (const Gesture* g : {&c.press, &c.doublePress, &c.longPress, &c.holdPad, &c.holdTurn})
+        if (*g && supported(g->action)) return true;
+    for (const auto& [other, g] : c.holdPress)
+        if (supported(g.action)) return true;
+    return false;
+}
+
+int Controller::modifier() const {
+    for (auto it = m_order.rbegin(); it != m_order.rend(); ++it) {
+        const ControlMap& c = m_layout.buttons[*it];
+        const bool takes = c.holdPad || (c.holdTurn && c.holdTurn.action != "coarse");
+        if (takes && usable(*it)) return *it;
+    }
+    return -1;
+}
+
+// With the mutex held. Modes change at once; the rest waits for the app thread.
+void Controller::emit(const Gesture& g, int voice, int value) {
+    if (!g || !supported(g.action)) return;
+    m_changed = true;
+    if (g.action == "steps_mode") {
+        m_steps = !m_steps;
+        m_page = 0;
+    } else if (g.action == "record") {
+        m_rec = !m_rec;
+    } else {
+        m_actions.push_back({g.action, voice, value, g.confirm, g.label});
+    }
 }
 
 void Controller::feed(const uint8_t* data, size_t size) {
@@ -129,10 +178,11 @@ void Controller::feed(const uint8_t* data, size_t size) {
                     m_padDown[i] = true;
                     m_changed = true;
                     const int before = m_selected;
+                    const bool plays = !m_steps && modifier() < 0 && i < m_voices;
                     pad(i);
-                    if (!m_steps && held() == Held::None && i < m_voices) {
+                    if (plays) {
                         hits.push_back(i);
-                        if (m_rec) m_actions.push_back({Action::Record, i, 0});
+                        if (m_rec) m_actions.push_back({"_record", i});
                     }
                     if (m_selected != before) m_param = 0;
                 } else if (m_padDown[i] && raw < kPadRelease) {
@@ -143,95 +193,115 @@ void Controller::feed(const uint8_t* data, size_t size) {
         used = !m_actions.empty() || m_changed;
         m_changed = false;
     }
-    for (int voice : hits) m_host.trigger(voice);
+    for (int voice : hits) hit(m_host, voice);
     if (used) m_host.wake();
 }
 
 void Controller::pad(int i) {
-    const Held mod = held();
+    for (int b : m_order) m_used[b] = true;
     const int number = padToStep(i);  // 0-15, from the top left
-    switch (mod) {
-        case Held::Pattern: m_actions.push_back({Action::Pattern, 0, number}); return;
-        case Held::Grid:
-            if (can(kCanLength)) m_actions.push_back({Action::Length, m_selected, number + 1});
-            return;
-        case Held::Scene: m_actions.push_back({Action::Kit, 0, number}); return;
-        default: break;
-    }
-    if (mod == Held::None && m_steps) {
-        m_actions.push_back({Action::Toggle, m_selected, m_page * kPads + number});
+    const int mod = modifier();
+    if (mod < 0) {
+        if (m_steps) m_actions.push_back({"_toggle", m_selected, m_page * kPads + number});
+        else if (i < m_voices) m_selected = i;
         return;
     }
-    if (i >= m_voices) return;
-    switch (mod) {
-        case Held::Mute: m_actions.push_back({Action::Mute, i, 0}); break;
-        case Held::Solo: m_actions.push_back({Action::Solo, i, 0}); break;
-        case Held::Erase:
-            if (can(kCanErase)) m_actions.push_back({Action::Erase, i, 0});
-            break;
-        case Held::Duplicate:
-            if (m_copyFrom < 0) {
-                m_copyFrom = i;
-            } else {
-                if (i != m_copyFrom) m_actions.push_back({Action::Copy, m_copyFrom, i});
-                m_copyFrom = -1;
-            }
-            break;
-        default: m_selected = i;
+    const Gesture g = m_layout.buttons[mod].holdPad;
+    if (!g || !supported(g.action)) return;
+    if (g.action == "pattern" || g.action == "kit") emit(g, 0, number);
+    else if (g.action == "length") emit(g, m_selected, number + 1);
+    else if (g.action == "select" || g.action == "mute" || g.action == "solo" || g.action == "erase_voice" ||
+             g.action == "copy_voice") {
+        if (i >= m_voices) return;
+        if (g.action == "select") {
+            m_selected = i;
+        } else if (g.action != "copy_voice") {
+            emit(g, i, 0);
+        } else if (m_copyFrom < 0) {
+            m_copyFrom = i;
+        } else {
+            if (i != m_copyFrom) emit(g, m_copyFrom, i);
+            m_copyFrom = -1;
+        }
+    } else {
+        emit(g, m_selected, i);  // the app's own
     }
 }
 
 void Controller::turn(int delta) {
-    if (m_buttonDown[kEncoderPush]) delta *= kCoarse;
-    if (m_buttonDown[kNav]) {
+    for (int b : m_order) {
+        m_used[b] = true;
+        const Gesture& g = m_layout.buttons[b].holdTurn;
+        if (g.action == "coarse") delta *= g.value;
+    }
+    const int mod = modifier();
+    Gesture g = m_layout.turn;
+    if (mod >= 0 && m_layout.buttons[mod].holdTurn) g = m_layout.buttons[mod].holdTurn;
+    if (!g || !supported(g.action)) return;
+    if (g.action == "voice") {
         const int to = std::clamp(m_selected + (delta > 0 ? 1 : -1), 0, std::max(0, m_voices - 1));
         if (to != m_selected) m_selected = to, m_param = 0;
         m_changed = true;
-    } else if (m_buttonDown[kMain]) {
-        if (can(kCanTempo)) m_actions.push_back({Action::Tempo, 0, delta});
-    } else if (m_buttonDown[kGrid]) {
-        if (can(kCanSwing)) m_actions.push_back({Action::Swing, 0, delta});
-    } else if (m_buttonDown[kControl]) {
-        if (can(kCanLevel)) m_actions.push_back({Action::Level, m_selected, delta});
+    } else if (g.action == "param") {
+        emit(g, m_selected, delta * g.value);
     } else {
-        m_actions.push_back({Action::Nudge, m_selected, delta});
+        emit(g, m_selected, delta);
     }
 }
 
 void Controller::button(int b, bool down) {
-    if (b == kDuplicate) m_copyFrom = -1;
-    if (!down) return;
-    switch (b) {
-        case kPadMode: m_steps = !m_steps; m_page = 0; break;
-        case kRec: m_rec = !m_rec; break;
-        case kStepLeft:
-        case kStepRight: {
-            const int d = b == kStepLeft ? -1 : 1;
-            if (m_steps) m_actions.push_back({Action::Page, 0, d});
-            else if (can(kCanPatterns)) m_actions.push_back({Action::PatternStep, 0, d});
-            break;
+    const ControlMap& c = m_layout.buttons[b];
+    if (c.holdPad.action == "copy_voice") m_copyFrom = -1;
+    const bool waits = c.holdPad || c.holdTurn || !c.holdPress.empty() || c.longPress || c.doublePress;
+    if (down) {
+        // another held button may make something else of this one
+        for (int held : m_order) {
+            const auto found = m_layout.buttons[held].holdPress.find(b);
+            m_used[held] = true;
+            if (found == m_layout.buttons[held].holdPress.end()) continue;
+            emit(found->second, m_selected, found->second.value);
+            m_used[b] = true;
+            m_order.push_back(b);
+            return;
         }
-        case kPattern:
-            if (m_buttonDown[kErase] && can(kCanClearAll)) m_actions.push_back({Action::ClearAll});
-            break;
-        case kF1:
-        case kF2:
-        case kF3:
-            if (can(kCanFavourites)) m_actions.push_back({Action::Favourite, m_selected, b - kF1});
-            break;
-        case kView: if (can(kCanViews)) m_actions.push_back({Action::View}); break;
-        case kPlay: m_actions.push_back({Action::Play}); break;
-        case kRestart: m_actions.push_back({Action::Restart}); break;
-        case kNavLeft: m_actions.push_back({Action::Param, 0, -1}); break;
-        case kNavRight: m_actions.push_back({Action::Param, 0, 1}); break;
-        case kGroup: m_actions.push_back({Action::Bank}); break;
-        default: break;
+        m_order.push_back(b);
+        m_used[b] = false;
+        m_downAt[b] = m_now();
+        if (!waits) emit(c.press, m_selected, c.press.value);
+        return;
     }
+    m_order.erase(std::remove(m_order.begin(), m_order.end(), b), m_order.end());
+    if (!waits || m_used[b]) return;
+    if (!c.doublePress) {
+        emit(c.press, m_selected, c.press.value);
+    } else if (m_now() < m_doubleUntil[b]) {
+        m_doubleUntil[b] = 0;
+        emit(c.doublePress, m_selected, c.doublePress.value);
+    } else {
+        m_doubleUntil[b] = m_now() + kDouble;
+    }
+}
+
+void Controller::timers() {
+    const double now = m_now();
+    for (int b : m_order) {
+        const Gesture& g = m_layout.buttons[b].longPress;
+        if (g && !m_used[b] && now - m_downAt[b] >= kLong) {
+            m_used[b] = true;  // the release is not a press
+            emit(g, m_selected, g.value);
+        }
+    }
+    for (int b = 0; b < kButtons; ++b)
+        if (m_doubleUntil[b] > 0 && now >= m_doubleUntil[b]) {
+            m_doubleUntil[b] = 0;
+            emit(m_layout.buttons[b].press, m_selected, m_layout.buttons[b].press.value);
+        }
 }
 
 // The first press only asks; the same one again in time goes ahead.
 bool Controller::confirmed(const Action& a, const std::string& what) {
-    const bool again = !m_prompt.empty() && m_pending.kind == a.kind && m_pending.voice == a.voice &&
+    if (!a.confirm) return true;
+    const bool again = !m_prompt.empty() && m_pending.name == a.name && m_pending.voice == a.voice &&
                        m_pending.value == a.value && m_now() < m_deadline;
     if (again) {
         m_prompt.clear();
@@ -258,94 +328,110 @@ void Controller::apply(const Action& a) {
         page = m_page;
         param = m_param;
     }
-    switch (a.kind) {
-        case Action::Mute: m_host.setMuted(a.voice, !m_host.muted(a.voice)); break;
-        case Action::Solo: {
-            if (m_features & kOwnSolo) {
-                m_host.toggleSolo(a.voice);
-                break;
-            }
-            const bool off = m_solo == a.voice;
-            unsolo();
-            if (off) break;
-            const int n = m_host.voices();
-            m_mutedBefore.assign(size_t(n), false);
-            for (int v = 0; v < n; ++v) m_mutedBefore[size_t(v)] = m_host.muted(v);
-            for (int v = 0; v < n; ++v) m_host.setMuted(v, v != a.voice);
-            m_solo = a.voice;
-            break;
+    const std::string& is = a.name;
+    if (is == "mute") {
+        m_host.setMuted(a.voice, !m_host.muted(a.voice));
+    } else if (is == "solo") {
+        if (m_features & kOwnSolo) {
+            m_host.toggleSolo(a.voice);
+            return;
         }
-        case Action::Toggle:
-            if (a.value < m_host.steps(a.voice))
-                m_host.setStep(a.voice, a.value, !m_host.step(a.voice, a.value));
-            break;
-        case Action::Record: {
-            const int at = m_host.playing() ? m_host.playhead(a.voice) : -1;
-            if (at >= 0 && !m_host.step(a.voice, at)) m_host.setStep(a.voice, at, true);
-            break;
+        const bool off = m_solo == a.voice;
+        unsolo();
+        if (off) return;
+        const int n = m_host.voices();
+        m_mutedBefore.assign(size_t(n), false);
+        for (int v = 0; v < n; ++v) m_mutedBefore[size_t(v)] = m_host.muted(v);
+        for (int v = 0; v < n; ++v) m_host.setMuted(v, v != a.voice);
+        m_solo = a.voice;
+    } else if (is == "_toggle") {
+        if (a.value < m_host.steps(a.voice)) m_host.setStep(a.voice, a.value, !m_host.step(a.voice, a.value));
+    } else if (is == "_record") {
+        const int at = m_host.playing() ? m_host.playhead(a.voice) : -1;
+        if (at >= 0 && !m_host.step(a.voice, at)) m_host.setStep(a.voice, at, true);
+    } else if (is == "step") {
+        // the next 16 steps in steps mode, else the next pattern
+        bool steps;
+        {
+            std::lock_guard<std::mutex> lock(m_mutex);
+            steps = m_steps;
         }
-        case Action::Page: {
+        if (steps) {
             const int last = std::max(0, (m_host.steps(selected) - 1) / kPads);
             std::lock_guard<std::mutex> lock(m_mutex);
             m_page = std::clamp(page + a.value, 0, last);
-            break;
-        }
-        case Action::Play: m_host.setPlaying(!m_host.playing()); break;
-        case Action::Restart: m_host.restart(); break;
-        case Action::Nudge:
-            if (param < m_host.params(a.voice)) m_host.nudge(a.voice, param, a.value);
-            break;
-        case Action::Param: {
-            const int n = m_host.params(selected);
-            std::lock_guard<std::mutex> lock(m_mutex);
-            if (n > 0) m_param = ((param + a.value) % n + n) % n;
-            break;
-        }
-        case Action::Favourite: {
-            const int to = m_host.favourite(a.voice, a.value);
-            std::lock_guard<std::mutex> lock(m_mutex);
-            if (to >= 0) m_param = to;
-            break;
-        }
-        case Action::Bank:
-            if (m_host.banks() > 1) {
-                unsolo();
-                m_host.setBank((m_host.bank() + 1) % m_host.banks());
-            }
-            break;
-        case Action::Pattern:
-            if (a.value < m_host.patterns()) m_host.setPattern(a.value);
-            break;
-        case Action::PatternStep: {
+        } else if (can(kCanPatterns)) {
             const int n = m_host.patterns();
             if (n > 1) m_host.setPattern(((m_host.pattern() + a.value) % n + n) % n);
-            break;
         }
-        case Action::Length: m_host.setLength(a.voice, a.value); break;
-        case Action::Swing: m_readout = m_host.nudgeSwing(a.value); break;
-        case Action::Tempo: m_readout = m_host.nudgeTempo(a.value); break;
-        case Action::Level: m_readout = m_host.nudgeLevel(a.voice, a.value); break;
-        case Action::View: m_host.nextView(); break;
-        case Action::Kit:
-            if (a.value < m_host.kits() && confirmed(a, "LOAD KIT " + std::to_string(a.value + 1) + "?"))
-                m_host.loadKit(a.value);
-            break;
-        case Action::Erase:
-            if (confirmed(a, "ERASE " + m_host.voiceName(a.voice) + "?")) m_host.clearVoice(a.voice);
-            break;
-        case Action::ClearAll:
-            if (confirmed(a, "ERASE PATTERN?")) m_host.clearPattern();
-            break;
-        case Action::Copy: m_host.copyVoice(a.voice, a.value); break;
+    } else if (is == "play") {
+        if (confirmed(a, "PLAY / STOP?")) m_host.setPlaying(!m_host.playing());
+    } else if (is == "restart") {
+        if (confirmed(a, "RESTART?")) m_host.restart();
+    } else if (is == "param") {
+        if (param < m_host.params(a.voice)) m_host.nudge(a.voice, param, a.value);
+    } else if (is == "param_step") {
+        const int n = m_host.params(selected);
+        std::lock_guard<std::mutex> lock(m_mutex);
+        if (n > 0) m_param = ((param + a.value) % n + n) % n;
+    } else if (is == "favourite") {
+        const int to = m_host.favourite(a.voice, a.value);
+        std::lock_guard<std::mutex> lock(m_mutex);
+        if (to >= 0) m_param = to;
+    } else if (is == "bank_next") {
+        if (m_host.banks() > 1) {
+            unsolo();
+            m_host.setBank((m_host.bank() + 1) % m_host.banks());
+        }
+    } else if (is == "pattern") {
+        if (a.value < m_host.patterns() && confirmed(a, "PATTERN " + std::to_string(a.value + 1) + "?"))
+            m_host.setPattern(a.value);
+    } else if (is == "length") {
+        m_host.setLength(a.voice, a.value);
+    } else if (is == "swing") {
+        m_readout = m_host.nudgeSwing(a.value);
+    } else if (is == "tempo") {
+        m_readout = m_host.nudgeTempo(a.value);
+    } else if (is == "level") {
+        m_readout = m_host.nudgeLevel(a.voice, a.value);
+    } else if (is == "view_next") {
+        m_host.nextView();
+    } else if (is == "kit") {
+        if (a.value < m_host.kits() && confirmed(a, "LOAD KIT " + std::to_string(a.value + 1) + "?"))
+            m_host.loadKit(a.value);
+    } else if (is == "erase_voice") {
+        if (confirmed(a, "ERASE " + m_host.voiceName(a.voice) + "?")) m_host.clearVoice(a.voice);
+    } else if (is == "clear_pattern") {
+        if (confirmed(a, "ERASE PATTERN?")) m_host.clearPattern();
+    } else if (is == "copy_voice") {
+        m_host.copyVoice(a.voice, a.value);
+    } else if (confirmed(a, (a.label.empty() ? a.name : a.label) + "?")) {
+        m_readout = m_host.act(a.name, a.value);
     }
 }
 
 std::vector<Report> Controller::poll() {
     const unsigned features = m_host.features();
+    std::set<std::string> names, custom;
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        auto name = [&](const Gesture& g) {
+            if (g) names.insert(g.action);
+        };
+        name(m_layout.turn);
+        for (const ControlMap& c : m_layout.buttons) {
+            for (const Gesture* g : {&c.press, &c.doublePress, &c.longPress, &c.holdPad, &c.holdTurn}) name(*g);
+            for (const auto& [other, g] : c.holdPress) name(g);
+        }
+    }
+    for (const std::string& n : names)
+        if (m_host.handles(n)) custom.insert(n);
     std::vector<Action> actions;
     {
         std::lock_guard<std::mutex> lock(m_mutex);
         m_features = features;
+        m_custom = std::move(custom);
+        timers();
         actions.swap(m_actions);
     }
     for (const Action& a : actions) apply(a);
@@ -361,9 +447,9 @@ std::vector<Report> Controller::poll() {
     }
     const int length = voices ? m_host.steps(selected) : 0;
     int page, param, copyFrom;
-    bool steps, rec;
-    Held mod;
-    bool down[kButtons];
+    bool steps, rec, turning = false;
+    Gesture pads, knob;  // what the held button makes of them
+    bool down[kButtons], glows[kButtons];
     {
         std::lock_guard<std::mutex> lock(m_mutex);
         m_page = std::min(m_page, std::max(0, (length - 1) / kPads));
@@ -371,27 +457,29 @@ std::vector<Report> Controller::poll() {
         param = m_param;
         steps = m_steps;
         rec = m_rec;
-        mod = held();
         copyFrom = m_copyFrom;
-        std::copy(std::begin(m_buttonDown), std::end(m_buttonDown), std::begin(down));
+        const int mod = modifier();
+        if (mod >= 0) pads = m_layout.buttons[mod].holdPad, knob = m_layout.buttons[mod].holdTurn;
+        for (int b : m_order) turning = turning || m_layout.buttons[b].holdTurn;
+        for (int b = 0; b < kButtons; ++b) down[b] = m_buttonDown[b], glows[b] = usable(b);
     }
-    if (!down[kMain] && !down[kGrid] && !down[kControl]) m_readout.clear();
+    if (!turning) m_readout.clear();
 
     Report lights = blankLights();
     const bool playing = m_host.playing();
     const int head = voices && playing ? m_host.playhead(selected) : -1;
-    const bool byVoice = mod == Held::Mute || mod == Held::Solo || mod == Held::Erase ||
-                         mod == Held::Duplicate || mod == Held::Select;
+    const std::string& is = pads.action;
+    const bool byVoice = pads && is != "pattern" && is != "length" && is != "kit";
     const int patterns = can(kCanPatterns) ? std::min(m_host.patterns(), kPads) : 0;
     const int kits = can(kCanKits) ? std::min(m_host.kits(), kPads) : 0;
     for (int i = 0; i < kPads; ++i) {
         const int number = padToStep(i);
         Color c = kOff;
-        if (mod == Held::Pattern) {
+        if (is == "pattern") {
             if (number < patterns) c = number == m_host.pattern() ? kHead : kVoice;
-        } else if (mod == Held::Grid) {
+        } else if (is == "length") {
             if (can(kCanLength)) c = number < length ? kStepOn : kStepOff;
-        } else if (mod == Held::Scene) {
+        } else if (is == "kit") {
             if (number < kits) c = kVoice;
         } else if (steps && !byVoice) {
             const int s = page * kPads + number;
@@ -400,39 +488,31 @@ std::vector<Report> Controller::poll() {
             const bool solo = (m_features & kOwnSolo) ? m_host.soloed(i) : i == m_solo;
             c = i == copyFrom  ? kHead
                 : m_host.muted(i) ? kMuted
-                : mod == Held::Solo && solo ? kStepOn
+                : is == "solo" && solo ? kStepOn
                 : i == selected ? kSelected
                                 : kVoice;
         }
         setPad(lights, i, c);
     }
     // A button that does something glows; bright while it is on or held.
-    auto button = [&](int b, bool usable, bool on) {
-        lights[kButtonLights[b]] = !usable ? 0 : on ? kLightMax : kDim;
-    };
-    auto plain = [&](int b, bool usable) { button(b, usable, down[b]); };
-    button(kPadMode, true, steps);
-    button(kPlay, true, playing);
-    button(kRec, true, rec);
-    for (int b : {int(kRestart), int(kShift), int(kSelect), int(kMute), int(kSolo), int(kNav),
-                  int(kNavLeft), int(kNavRight)})
-        plain(b, true);
-    for (int b : {int(kF1), int(kF2), int(kF3)}) plain(b, can(kCanFavourites));
-    plain(kErase, can(kCanErase) || can(kCanClearAll));
-    plain(kDuplicate, can(kCanCopy));
-    plain(kPattern, can(kCanPatterns));
-    plain(kGrid, can(kCanLength) || can(kCanSwing));
-    plain(kScene, can(kCanKits));
-    plain(kMain, can(kCanTempo));
-    plain(kControl, can(kCanLevel));
-    plain(kView, can(kCanViews));
-    const bool turnsPattern = !steps && can(kCanPatterns);
-    button(kStepLeft, turnsPattern || (steps && page > 0), down[kStepLeft]);
-    button(kStepRight, turnsPattern || (steps && (page + 1) * kPads < length), down[kStepRight]);
-    if (m_host.banks() > 1) {
-        lights[kGroupLight] = 0;
-        lights[kGroupLight + 1] = kDim;
-        lights[kGroupLight + 2] = kDim;
+    for (int b = 0; b < kButtons; ++b) {
+        if (b == kEncoderPush) continue;
+        const Gesture& press = m_layout.buttons[b].press;
+        bool lit = glows[b];
+        bool on = down[b];
+        if (press.action == "play") on = playing;
+        else if (press.action == "record") on = rec;
+        else if (press.action == "steps_mode") on = steps;
+        else if (press.action == "bank_next") lit = m_host.banks() > 1;
+        else if (press.action == "step")
+            lit = !steps ? can(kCanPatterns)
+                         : press.value < 0 ? page > 0 : (page + 1) * kPads < length;
+        if (b == kGroup) {
+            lights[kGroupLight] = 0;
+            lights[kGroupLight + 1] = lights[kGroupLight + 2] = uint8_t(!lit ? 0 : on ? kLightMax : kDim);
+        } else {
+            lights[kButtonLights[b]] = !lit ? 0 : on ? kLightMax : kDim;
+        }
     }
 
     std::string lines[4];
@@ -457,21 +537,19 @@ std::vector<Report> Controller::poll() {
         lines[2] = value;
         lines[3].clear();
     };
-    switch (mod) {
-        case Held::Mute: hint("MUTE: HIT A PAD"); break;
-        case Held::Solo: hint("SOLO: HIT A PAD"); break;
-        case Held::Erase: hint("ERASE: HIT A PAD"); break;
-        case Held::Duplicate: hint(copyFrom < 0 ? "COPY FROM?" : "COPY TO?"); break;
-        case Held::Pattern: hint("PATTERN " + std::to_string(m_host.pattern() + 1)); break;
-        case Held::Grid:
-            hint(can(kCanLength) ? "LENGTH " + std::to_string(length) : "SWING",
-                 m_readout.empty() ? "" : "SWING " + m_readout);
-            break;
-        case Held::Scene: hint("KIT: HIT A PAD"); break;
-        default:
-            if (down[kMain] && can(kCanTempo)) hint("TEMPO", m_readout);
-            else if (down[kControl] && can(kCanLevel)) hint("LEVEL", m_readout);
-    }
+    const std::string& label = pads ? pads.label : knob.label;
+    if (!label.empty()) hint(label, m_readout);
+    else if (is == "mute") hint("MUTE: HIT A PAD");
+    else if (is == "solo") hint("SOLO: HIT A PAD");
+    else if (is == "erase_voice") hint("ERASE: HIT A PAD");
+    else if (is == "copy_voice") hint(copyFrom < 0 ? "COPY FROM?" : "COPY TO?");
+    else if (is == "pattern") hint("PATTERN " + std::to_string(m_host.pattern() + 1));
+    else if (is == "length")
+        hint(can(kCanLength) ? "LENGTH " + std::to_string(length) : "SWING",
+             m_readout.empty() ? "" : "SWING " + m_readout);
+    else if (is == "kit") hint("KIT: HIT A PAD");
+    else if (knob.action == "tempo" && can(kCanTempo)) hint("TEMPO", m_readout);
+    else if (knob.action == "level" && can(kCanLevel)) hint("LEVEL", m_readout);
     if (!m_prompt.empty()) {
         lines[2] = m_prompt;
         lines[3] = "PRESS AGAIN";
@@ -491,6 +569,8 @@ void Controller::attached() {
     std::lock_guard<std::mutex> lock(m_mutex);
     m_actions.clear();
     m_copyFrom = -1;
+    m_order.clear();
+    std::fill(std::begin(m_doubleUntil), std::end(m_doubleUntil), 0.0);
     std::fill(std::begin(m_padDown), std::end(m_padDown), false);
     std::fill(std::begin(m_buttonDown), std::end(m_buttonDown), false);
     m_encoder = -1;
@@ -499,7 +579,7 @@ void Controller::attached() {
     m_host.wake();
 }
 
-std::vector<Report> Controller::dark() {
+std::vector<Report> Controller::dark() const {
     const std::string lines[4];
     std::vector<Report> out = screen(lines);
     out.push_back(blankLights());

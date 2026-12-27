@@ -72,6 +72,9 @@ typedef struct opsl_drumpad_host {
     void (*load_kit)(void* user, int kit);
     void (*toggle_solo)(void* user, int voice);
     int (*soloed)(void* user, int voice);
+    /* An app's own actions (DrumHost::handles and act). */
+    int (*handles)(void* user, const char* action);
+    void (*act)(void* user, const char* action, int value, char* out, size_t size);
 } opsl_drumpad_host;
 
 typedef struct opsl_drumpad opsl_drumpad;
@@ -82,6 +85,8 @@ void opsl_drumpad_free(opsl_drumpad* pad); /* stops it, and darkens the unit */
 void opsl_drumpad_start(opsl_drumpad* pad);
 int opsl_drumpad_connected(const opsl_drumpad* pad);
 void opsl_drumpad_poll(opsl_drumpad* pad);
+/* The Mikro's gestures, from a layout document. 0, and why in `error`, keeps the old ones. */
+int opsl_drumpad_set_layout(opsl_drumpad* pad, const char* json, char* error, size_t size);
 /* For an app's own tests, with no unit: take one input report as if it came
  * from the unit, then apply it. */
 void opsl_drumpad_simulate(opsl_drumpad* pad, const uint8_t* report, size_t size);

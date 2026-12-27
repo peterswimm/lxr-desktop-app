@@ -259,6 +259,9 @@ Plug a Mikro MK2 into the USB port and it is a second panel. `"mikro": false` in
 | Encoder | changes the shown sound setting | the same |
 | Nav left, right | the previous or next setting | the same |
 
+The buttons are mapped by `mikro.layout.json` (OPSL 0.13 gestures), built into the
+program. A copy in `~/.config/lxr/` with other gestures replaces it.
+
 The other buttons work in both, except Step left and right, which in voices mode go to the previous or next pattern. Those that do something glow.
 
 | Control | What it does |

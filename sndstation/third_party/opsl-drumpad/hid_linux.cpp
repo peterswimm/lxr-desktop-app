@@ -19,10 +19,9 @@ namespace opsl::drumpad {
 
 namespace {
 
-std::string findNode() {
+std::string findNode(int vendor, int product) {
     char wanted[40];
-    std::snprintf(wanted, sizeof wanted, ":%08X:%08X", unsigned(mikro::kVendorId),
-                  unsigned(mikro::kProductId));
+    std::snprintf(wanted, sizeof wanted, ":%08X:%08X", unsigned(vendor), unsigned(product));
     std::error_code ec;
     for (const auto& entry : std::filesystem::directory_iterator("/sys/class/hidraw", ec)) {
         std::ifstream in(entry.path() / "device" / "uevent");
@@ -36,13 +35,13 @@ std::string findNode() {
 }  // namespace
 
 struct Device::Impl {
-    Controller& controller;
+    Panel& controller;
     std::atomic<bool> run{false}, open{false};
     std::mutex mutex;  // fd, for writers against the reader closing it
     int fd = -1;
     std::thread thread;
 
-    explicit Impl(Controller& c) : controller(c) {}
+    explicit Impl(Panel& c) : controller(c) {}
 
     void write(const std::vector<Report>& reports) {
         std::lock_guard<std::mutex> lock(mutex);
@@ -53,7 +52,7 @@ struct Device::Impl {
     void loop() {
         bool refused = false;
         while (run) {
-            const std::string node = findNode();
+            const std::string node = findNode(controller.vendorId(), controller.productId());
             const int f = node.empty() ? -1 : ::open(node.c_str(), O_RDWR | O_CLOEXEC);
             if (f < 0) {
                 if (!node.empty() && !refused) {
@@ -80,7 +79,7 @@ struct Device::Impl {
                 if (n <= 0) break;
                 controller.feed(buffer, size_t(n));
             }
-            if (!run) write(Controller::dark());
+            if (!run) write(controller.dark());
             open = false;
             std::lock_guard<std::mutex> lock(mutex);
             ::close(f);
@@ -89,23 +88,31 @@ struct Device::Impl {
     }
 };
 
-Device::Device(DrumHost& host) : m_controller(host), m_impl(new Impl(m_controller)) {}
+Device::Device(DrumHost& host)
+    : m_controller(host),
+      m_deck(host),
+      m_impl(new Impl(m_controller)),
+      m_deckImpl(new Impl(m_deck)) {
+    m_controller.shareTriggers(&m_triggers);
+    m_deck.shareTriggers(&m_triggers);
+}
 Device::~Device() { stop(); }
 
 void Device::start() {
-    if (m_impl->run.exchange(true)) return;
-    m_impl->thread = std::thread([this] { m_impl->loop(); });
+    for (Impl* unit : {m_impl.get(), m_deckImpl.get()})
+        if (!unit->run.exchange(true)) unit->thread = std::thread([unit] { unit->loop(); });
 }
 
 void Device::stop() {
-    if (!m_impl->run.exchange(false)) return;
-    m_impl->thread.join();
+    for (Impl* unit : {m_impl.get(), m_deckImpl.get()})
+        if (unit->run.exchange(false)) unit->thread.join();
 }
 
-bool Device::connected() const { return m_impl->open; }
+bool Device::connected() const { return m_impl->open || m_deckImpl->open; }
 
 void Device::poll() {
-    if (m_impl->open) m_impl->write(m_controller.poll());
+    for (Impl* unit : {m_impl.get(), m_deckImpl.get()})
+        if (unit->open) unit->write(unit->controller.poll());
 }
 
 }  // namespace opsl::drumpad
