@@ -66,10 +66,12 @@
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <set>
 #include <string>
 #include <vector>
 
 #include "deck_surface.h"
+#include "layout.h"
 #include "mikro_surface.h"
 
 namespace opsl::drumpad {
@@ -141,6 +143,13 @@ struct DrumHost {
     virtual void loadKit(int) {}
     virtual void toggleSolo(int) {}
     virtual bool soloed(int) { return false; }
+
+    // An app's own actions, for its layout to map: any name the list above
+    // drumpad's does not take. `value` is the pad (0 bottom left) for
+    // hold_pad, the detents for hold_turn, else the gesture's value. What act
+    // returns is shown under a held button.
+    virtual bool handles(const std::string& /*action*/) { return false; }
+    virtual std::string act(const std::string& /*action*/, int /*value*/) { return {}; }
 };
 
 using Report = std::vector<uint8_t>;  // its first byte is the report id
@@ -181,6 +190,9 @@ public:
     explicit Controller(DrumHost& host);
     // Seconds, for the confirmations; a test replaces it.
     void setClock(std::function<double()> now) { m_now = std::move(now); }
+    // Takes a layout's gestures in place of the ones it has. false, and why,
+    // leaves those as they are.
+    bool setLayout(const std::string& json, std::string* error = nullptr);
     int vendorId() const override { return mikro::kVendorId; }
     int productId() const override { return mikro::kProductId; }
     const char* name() const override { return "Maschine Mikro MK2"; }
@@ -191,19 +203,20 @@ public:
 
 private:
     struct Action {
-        enum Kind {
-            Mute, Solo, Toggle, Record, Page, Play, Restart, Nudge, Param, Bank, Pattern, PatternStep,
-            Length, Swing, Tempo, Level, Favourite, View, Kit, Erase, ClearAll, Copy
-        } kind;
+        std::string name;
         int voice = 0, value = 0;
+        bool confirm = false;
+        std::string label = {};
     };
-    // What a held button makes of the pads and the encoder.
-    enum class Held { None, Select, Mute, Solo, Erase, Duplicate, Pattern, Grid, Scene };
-
     void pad(int index);
     void button(int button, bool down);
     void turn(int delta);
-    Held held() const;          // with the mutex held
+    void emit(const Gesture& g, int voice, int value);
+    void timers();              // long and double presses
+    bool supported(const std::string& action) const;
+    bool usable(int button) const;
+    // The last pressed of the held buttons that take the pads or the encoder, or -1.
+    int modifier() const;
     bool can(unsigned f) const { return (m_features & f) != 0; }
     void apply(const Action& a);
     bool confirmed(const Action& a, const std::string& what);
@@ -212,6 +225,11 @@ private:
     DrumHost& m_host;
     std::mutex m_mutex;  // everything below
     std::vector<Action> m_actions;
+    Layout m_layout;
+    std::set<std::string> m_custom;  // the app's own actions that it handles
+    std::vector<int> m_order;        // held buttons, the first pressed first
+    bool m_used[mikro::kButtons] = {};  // something else happened while held
+    double m_downAt[mikro::kButtons] = {}, m_doubleUntil[mikro::kButtons] = {};
     bool m_steps = false, m_rec = false;
     bool m_changed = false;  // a pad or button since the last report
     int m_selected = 0, m_page = 0, m_param = 0, m_voices = 0;
@@ -223,7 +241,7 @@ private:
     // the app thread's alone
     std::function<double()> m_now;
     std::string m_readout, m_prompt;
-    Action m_pending{Action::Play};
+    Action m_pending;
     double m_deadline = 0;
     int m_solo = -1;
     std::vector<bool> m_mutedBefore;

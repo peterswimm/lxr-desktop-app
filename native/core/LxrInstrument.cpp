@@ -581,12 +581,23 @@ std::string LxrInstrument::saveState() {
 bool LxrInstrument::loadState(const std::string& text) {
 	std::istringstream in(text);
 	std::string line;
-	if (!std::getline(in, line) || line.rfind("LXR ", 0) != 0) return false;
-	LxrSeq& s = *seq_;
-	s.runStop(0);
-	hostRunning_ = false;
-	playing_ = false;
+	if (!std::getline(in, line)) return false;
+	// this version's format only: a newer one may mean things this one would drop
+	while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
+	if (line != "LXR 1") return false;
+	// the whole text is read before anything changes, so a bad line changes nothing
+	struct Stored {
+		bool pat;
+		size_t slot;
+		cbx::List list;
+	};
+	struct Euclid {
+		int track;
+		double len, steps, rot;
+	};
 	std::vector<std::pair<uint32_t, double>> params;
+	std::vector<Stored> stored;
+	std::vector<Euclid> euclid;
 	while (std::getline(in, line)) {
 		std::istringstream l(line);
 		std::string tag;
@@ -594,27 +605,37 @@ bool LxrInstrument::loadState(const std::string& text) {
 		if (tag == "p") {
 			uint32_t id;
 			double v;
-			l >> id >> v;
+			if (!(l >> id >> v)) return false;
 			params.push_back({id, v});
 		} else if (tag == "pat" || tag == "set") {
 			size_t slot, n;
-			l >> slot >> n;
+			if (!(l >> slot >> n)) return false;
 			cbx::List list;
 			for (size_t k = 0; k < n; k++) {
 				double x;
-				l >> x;
+				if (!(l >> x)) return false;
 				list.push(x);
 			}
-			(tag == "pat" ? s.PAT : s.SETS).store(static_cast<double>(slot), list);
+			stored.push_back({tag == "pat", slot, std::move(list)});
 		} else if (tag == "eu") {
-			int t;
-			double a, b, c;
-			l >> t >> a >> b >> c;
-			if (t >= 0 && t < 7) {
-				s.euLen[t] = a;
-				s.euSteps[t] = b;
-				s.euRot[t] = c;
-			}
+			Euclid e;
+			if (!(l >> e.track >> e.len >> e.steps >> e.rot)) return false;
+			euclid.push_back(e);
+		} else {
+			continue;
+		}
+		if (!(l >> std::ws).eof()) return false;
+	}
+	LxrSeq& s = *seq_;
+	s.runStop(0);
+	hostRunning_ = false;
+	playing_ = false;
+	for (const Stored& st : stored) (st.pat ? s.PAT : s.SETS).store(static_cast<double>(st.slot), st.list);
+	for (const Euclid& e : euclid) {
+		if (e.track >= 0 && e.track < 7) {
+			s.euLen[e.track] = e.len;
+			s.euSteps[e.track] = e.steps;
+			s.euRot[e.track] = e.rot;
 		}
 	}
 	// the pattern first: selecting it loads its shuffle from the settings just restored
