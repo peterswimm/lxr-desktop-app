@@ -58,4 +58,72 @@ void MikroPanel::nudge(int t, int p, int delta) {
 	if (const Knob* k = app_.voiceKnob(t, p)) app_.nudgeValue(k->id, delta);
 }
 
+unsigned MikroPanel::features() {
+	using namespace opsl::drumpad;
+	return kCanErase | kCanClearAll | kCanCopy | kCanPatterns | kCanLength | kCanSwing | kCanTempo |
+	       kCanLevel | kCanFavourites | kCanViews;
+}
+
+void MikroPanel::clearVoice(int t) {
+	engine_.post({Cmd::ClearTrack, uint8_t(t), uint8_t(engine_.current().pattern)});
+	app_.touched();
+}
+
+void MikroPanel::clearPattern() {
+	engine_.post({Cmd::ClearPattern, uint8_t(engine_.current().pattern)});
+	app_.touched();
+}
+
+void MikroPanel::copyVoice(int from, int to) {
+	engine_.post({Cmd::CopyTrack, uint8_t(from), uint8_t(engine_.current().pattern), uint8_t(to)});
+	app_.touched();
+}
+
+int MikroPanel::patterns() { return kPatterns; }
+
+// While it plays, the one that is queued.
+int MikroPanel::pattern() {
+	const View& v = engine_.current();
+	return v.running ? v.pending : v.pattern;
+}
+
+void MikroPanel::setPattern(int p) { app_.setValue(lxr::kIdPattern, p + 1); }
+void MikroPanel::setLength(int t, int steps) { app_.setTrack(t, lxr::kIdTrackLength, steps); }
+
+std::string MikroPanel::nudgeSwing(int delta) {
+	app_.nudgeValue(lxr::kIdShuffle, delta);
+	return app_.text(lxr::kIdShuffle, app_.value(lxr::kIdShuffle));
+}
+
+std::string MikroPanel::nudgeTempo(int delta) {
+	app_.nudgeValue(lxr::kIdBpm, delta);
+	return app_.text(lxr::kIdBpm, app_.value(lxr::kIdBpm));
+}
+
+std::string MikroPanel::nudgeLevel(int t, int delta) {
+	const int p = favourite(t, 0);
+	if (p < 0) return {};
+	nudge(t, p, delta);
+	return param(t, p).value;
+}
+
+// Level (the mixer's Volume, the one beside Pan), pitch, decay (the closed or
+// open one on the hi-hats).
+int MikroPanel::favourite(int t, int slot) {
+	const char* decay = t == 5 ? "Closed" : t == 6 ? "Open" : "Decay";
+	const std::string want = slot == 0 ? "Volume" : slot == 1 ? "Coarse" : decay;
+	for (int p = 0; const Knob* k = app_.voiceKnob(t, p); p++) {
+		if (want != k->label) continue;
+		const Knob* next = app_.voiceKnob(t, p + 1);
+		if (slot == 0 && !(next && std::string("Pan") == next->label)) continue;
+		return p;
+	}
+	return -1;
+}
+
+void MikroPanel::nextView() {
+	const int n = static_cast<int>(Screen::Count);
+	app_.setScreen(static_cast<Screen>((static_cast<int>(app_.screen_) + 1) % n));
+}
+
 } // namespace lxrapp

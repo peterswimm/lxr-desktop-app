@@ -3,7 +3,7 @@
 cmake_minimum_required(VERSION 3.16)
 project(opsl_drumpad LANGUAGES CXX)
 
-add_library(opsl_drumpad STATIC drumpad.cpp)
+add_library(opsl_drumpad STATIC drumpad.cpp drumpad_c.cpp)
 target_include_directories(opsl_drumpad PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_features(opsl_drumpad PUBLIC cxx_std_17)
 

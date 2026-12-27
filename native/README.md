@@ -259,6 +259,28 @@ Plug a Mikro MK2 into the USB port and it is a second panel. `"mikro": false` in
 | Encoder | changes the shown sound setting | the same |
 | Nav left, right | the previous or next setting | the same |
 
+The other buttons work in both, except Step left and right, which in voices mode go to the previous or next pattern. Those that do something glow.
+
+| Control | What it does |
+|---|---|
+| Rec | while the pattern runs, a hit is written at the playhead |
+| Select + pad | picks the track without a hit, as Shift does |
+| Solo + pad | hears that track alone; again gives the others back |
+| Erase + pad | clears the track (press twice) |
+| Erase + Pattern | clears the pattern (press twice) |
+| Duplicate, pad, pad | copies the first track over the second |
+| Pattern + pad | goes to pattern 1 to 16, from the top left |
+| Grid + pad | sets the track's length: pads count 1 to 16 from the top left |
+| Grid + encoder | shuffle |
+| Main + encoder | tempo |
+| Control + encoder | the track's volume |
+| Nav + encoder | moves between tracks without a hit |
+| Encoder pushed in + turn | coarse steps |
+| F1, F2, F3 | the encoder sets Volume, Coarse or Decay (Closed or Open on the hi-hats) |
+| View | the next screen |
+
+Scene, Browse, Sampling and Note Repeat do nothing here yet.
+
 ### Buttons on every screen
 
 The header names the screens, lit on the one you are on, and shows the transport on the

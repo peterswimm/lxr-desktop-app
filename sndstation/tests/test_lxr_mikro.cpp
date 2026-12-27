@@ -71,6 +71,31 @@ int main() {
 	CHECK(mikro.param(0, 0).value != value);
 	CHECK(mikro.params(6) == mikro.params(5));   // the hihats share one sound
 
+	// the other buttons
+	mikro.copyVoice(1, 4);
+	settle();
+	CHECK(mikro.step(4, 3));
+	mikro.clearVoice(4);
+	settle();
+	CHECK(!mikro.step(4, 3) && mikro.step(1, 3));
+	mikro.setLength(1, 12);
+	settle();
+	CHECK(mikro.steps(1) == 12);
+	mikro.setPattern(2);
+	settle();
+	CHECK(mikro.pattern() == 2 && !mikro.step(1, 3));
+	mikro.setPattern(0);
+	settle();
+	mikro.clearPattern();
+	settle();
+	CHECK(!mikro.step(1, 3));
+	const std::string bpm = mikro.nudgeTempo(0);
+	CHECK(mikro.nudgeTempo(3) != bpm);
+	CHECK(mikro.nudgeSwing(5) != "");
+	for (int tr = 0; tr < 7; tr++)
+		for (int slot = 0; slot < 3; slot++) CHECK(mikro.favourite(tr, slot) >= 0);
+	CHECK(mikro.param(5, mikro.favourite(5, 2)).name == "Closed");
+
 	if (!failures) std::printf("test_lxr_mikro: ok\n");
 	return failures ? 1 : 0;
 }
