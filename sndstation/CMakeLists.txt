@@ -63,32 +63,20 @@ add_subdirectory(third_party/fux-fonts EXCLUDE_FROM_ALL)
 set(LXR_MANUAL_URL "https://fuxcapacity.com/lxr/")
 set(LXR_PACKAGE_VERSION "${PROJECT_VERSION}" CACHE STRING "the version the ABOUT screen shows")
 
-# A Maschine Mikro MK2, a Stream Deck + or a Launchkey Mini MK4 25 as the panel: a copy of Toilville/opsl's drivers/drumpad at
-# the commit its VENDORED.txt names.
-add_subdirectory(third_party/opsl-drumpad EXCLUDE_FROM_ALL)
-
-# The Mikro's button mapping (mikro.layout.json), built into the program.
-file(READ mikro.layout.json MIKRO_LAYOUT)
-file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/gen/mikro_layout_app.h
-     "#pragma once\nconstexpr const char* kMikroLayout = R\"json(${MIKRO_LAYOUT})json\";\n")
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/mikro.layout.json)
-# The Launchkey's (launchkey.layout.json), the same way.
-file(READ launchkey.layout.json LAUNCHKEY_LAYOUT)
-file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/gen/launchkey_layout_app.h
-     "#pragma once\nconstexpr const char* kLaunchkeyLayout = R\"json(${LAUNCHKEY_LAYOUT})json\";\n")
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/launchkey.layout.json)
+# The control surfaces, through the OPSL service (third_party/opsl-link, a copy
+# from Toilville/opsl at the commit its VENDORED.txt names).
+add_subdirectory(third_party/opsl-link EXCLUDE_FROM_ALL)
 
 add_library(lxr-app STATIC src/Engine.cpp src/Pages.cpp src/Session.cpp src/Starter.cpp src/Projects.cpp
             src/Saver.cpp src/App.cpp src/Fonts.cpp
-            src/Mikro.cpp)
+            src/Surfaces.cpp)
 target_include_directories(lxr-app PUBLIC src)
-target_link_libraries(lxr-app PUBLIC lxr-core sndstation::sndstation fux::fonts opsl_drumpad)
+target_link_libraries(lxr-app PUBLIC lxr-core sndstation::sndstation fux::fonts opsl_link)
 target_compile_options(lxr-app PRIVATE -Wall -Wextra)
 target_compile_definitions(lxr-app PRIVATE LXR_SOURCE_FONT_DIR="${LXR_FONT_DIR}"
                            LXR_VERSION="${LXR_PACKAGE_VERSION}")
 
 add_executable(lxr src/main.cpp)
-target_include_directories(lxr PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/gen)
 target_link_libraries(lxr PRIVATE lxr-app nlohmann_json::nlohmann_json)
 target_compile_options(lxr PRIVATE -Wall -Wextra)
 
@@ -104,10 +92,19 @@ if (LXR_SNDSTATION_TESTS)
     add_executable(test_lxr_projects tests/test_lxr_projects.cpp)
     target_link_libraries(test_lxr_projects PRIVATE lxr-app)
     add_test(NAME lxr-projects COMMAND test_lxr_projects)
-    add_executable(test_lxr_mikro tests/test_lxr_mikro.cpp)
-    target_link_libraries(test_lxr_mikro PRIVATE lxr-app)
-    target_include_directories(test_lxr_mikro PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/gen)
-    add_test(NAME lxr-mikro COMMAND test_lxr_mikro)
+    add_executable(test_lxr_surfaces tests/test_lxr_surfaces.cpp)
+    target_link_libraries(test_lxr_surfaces PRIVATE lxr-app)
+    add_test(NAME lxr-surfaces COMMAND test_lxr_surfaces)
+    # No surface driver or device name: the OPSL service owns the surfaces
+    # (tests/no_devices.cmake), and its control, a source that names one.
+    add_test(NAME lxr-no-devices COMMAND ${CMAKE_COMMAND} -DSRC=${CMAKE_CURRENT_SOURCE_DIR}
+             -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/no_devices.cmake)
+    string(CONCAT device "Launch" "key")   # in halves: this file is scanned too
+    file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/control/device_named/src/panel.cpp "// opens a ${device}\n")
+    add_test(NAME lxr-control-device-named
+             COMMAND ${CMAKE_COMMAND} -DSRC=${CMAKE_CURRENT_BINARY_DIR}/control/device_named
+             -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/no_devices.cmake)
+    set_tests_properties(lxr-control-device-named PROPERTIES WILL_FAIL TRUE)
     add_test(NAME lxr-shots
             COMMAND ${CMAKE_COMMAND} -DAPP=$<TARGET_FILE:lxr> -DDIR=${CMAKE_CURRENT_BINARY_DIR}/shots
                     -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/shots.cmake)
@@ -120,6 +117,21 @@ if (LXR_SNDSTATION_TESTS)
     find_package(Python3 COMPONENTS Interpreter)
     if (Python3_FOUND)
         add_test(NAME lxr-about-qr COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/tools/about-qr.py --check)
+        # The app and the control-surface service's protocol, the service a
+        # stand-in: what it says of itself, and what it does with what it is told.
+        add_test(NAME lxr-link COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/tests/surfaces.py
+                 $<TARGET_FILE:lxr>)
+    endif()
+    # The same with the real service and fake surfaces, where an opsl checkout is
+    # given.
+    set(LXR_OPSL_DIR "" CACHE PATH "an opsl checkout, for the test against opsld")
+    if (LXR_OPSL_DIR)
+        add_subdirectory(${LXR_OPSL_DIR}/drivers/opsld ${CMAKE_CURRENT_BINARY_DIR}/opsld EXCLUDE_FROM_ALL)
+        add_executable(test_opsld_e2e tests/test_opsld_e2e.cpp)
+        target_include_directories(test_opsld_e2e PRIVATE ${LXR_OPSL_DIR}/drivers/opsld/tests)
+        target_compile_definitions(test_opsld_e2e PRIVATE OPSL_ROOT="${LXR_OPSL_DIR}")
+        target_link_libraries(test_opsld_e2e PRIVATE opsld_core lxr-app)
+        add_test(NAME lxr-opsld-e2e COMMAND test_opsld_e2e $<TARGET_FILE:lxr>)
     endif()
     # every screen the app draws has its picture in docs/shots/ and its section in the
     # manual, native/README.md
@@ -142,12 +154,6 @@ endif()
 include(GNUInstallDirs)
 install(TARGETS lxr RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(FILES lxr.json DESTINATION share/sndstation/apps)
-# Lets the app open a Mikro. Named for this app, so another app's copy of the rule
-# is not the same file to dpkg.
-if (NOT APPLE)
-    install(FILES third_party/opsl-drumpad/70-maschine-mikro.rules DESTINATION lib/udev/rules.d
-            RENAME 70-lxr-maschine-mikro.rules)
-endif()
 # beside bin/, where src/Fonts.cpp looks: <bin>/../share/lxr/fonts
 list(TRANSFORM LXR_FONT_FILES PREPEND ${LXR_FONT_DIR}/ OUTPUT_VARIABLE LXR_FONT_PATHS)
 install(FILES ${LXR_FONT_PATHS} DESTINATION share/lxr/fonts)

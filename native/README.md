@@ -243,14 +243,22 @@ the binary is `/usr/bin/lxr`, with its files in `/usr/share/lxr/`, and the packa
 replaces the old name, so a unit that has `lxr-sndstation` takes the new one on its next
 update. Settings and sessions were already in `~/.config/lxr/`, so nothing moves.
 
-### Maschine Mikro MK2
+### Control surfaces
 
-Plug a Mikro MK2 into the USB port and it is a second panel. `"mikro": false` in
-`~/.config/lxr/settings.json` turns this off.
+LXR opens no control surface itself. `opsld`, the OPSL control-surface service
+(`drivers/opsld` in Toilville/opsl), owns them all: run it, and the surface plugged in is a
+second panel while LXR runs. Without it LXR plays from the handheld's own controls and MIDI,
+and nothing else changes. Of two apps connected, the newest has the surfaces.
+`"surfaces": false` in `~/.config/lxr/settings.json` keeps LXR off them (`"mikro": false`,
+its old name, does too). On Linux, access to the units is set up with the service.
 
-A Stream Deck + works the same way: its 8 keys are the tracks or steps, the dials turn the
-settings shown on the strip, and pushing dials 1 to 4 plays, switches to steps, mutes and
-picks the next one. Swipe the strip to page, tap it for more settings, hold it to restart.
+#### Maschine Mikro MK2 and Stream Deck +
+
+A Stream Deck +: its 8 keys are the tracks or steps, the dials turn the settings shown on
+the strip, and pushing dials 1 to 4 plays, switches to steps, mutes and picks the next one.
+Swipe the strip to page, tap it for more settings, hold it to restart.
+
+A Maschine Mikro MK2:
 
 | Control | Voices (pads play) | Steps (after PadMode) |
 |---|---|---|
@@ -263,8 +271,9 @@ picks the next one. Swipe the strip to page, tap it for more settings, hold it t
 | Encoder | changes the shown sound setting | the same |
 | Nav left, right | the previous or next setting | the same |
 
-The buttons are mapped by `mikro.layout.json` (OPSL 0.13 gestures), built into the
-program. A copy in `~/.config/lxr/` with other gestures replaces it.
+The service maps the buttons, from `layouts/lxr/mikro.layout.json` in Toilville/opsl
+(OPSL 0.13 gestures). A copy in `~/.config/opsl/lxr/` with other gestures replaces it; one
+in `~/.config/lxr/`, where it used to go, is no longer read, and LXR says so at start.
 
 The other buttons work in both, except Step left and right, which in voices mode go to the previous or next pattern. Those that do something glow.
 
@@ -288,10 +297,9 @@ The other buttons work in both, except Step left and right, which in voices mode
 
 Scene, Browse, Sampling and Note Repeat do nothing here yet.
 
-### Launchkey Mini MK4 25
+#### Launchkey Mini MK4 25
 
-A Novation Launchkey Mini MK4 25 is a panel too, not yet tried with a unit. `"mikro": false`
-turns it off with the Mikro. The pads are the tracks (1 to 7 on the bottom row) or the
+A Novation Launchkey Mini MK4 25 is a panel too, not yet tried with a unit. The pads are the tracks (1 to 7 on the bottom row) or the
 steps (1 to 16 from the top left), the keys play the track of their note (C is track 1, up
 to F#), and the eight knobs are eight of the selected track's sound settings, named on its
 screen.
@@ -305,9 +313,9 @@ screen.
 | Pads up, down | previous or next pattern, or 16 steps | pattern (up), length (down) | |
 | Knobs up, down | previous or next eight settings | up: copy (first pad, second pad) | up: moves between tracks |
 
-Shift + Play restarts, and Shift + Record clears the pattern (press twice). The buttons are
-mapped by `launchkey.layout.json`, built into the program; a copy in `~/.config/lxr/` with
-other gestures replaces it. On Linux the user needs access to `/dev/snd`.
+Shift + Play restarts, and Shift + Record clears the pattern (press twice). The service maps
+these from `layouts/lxr/launchkey.layout.json`; a copy in `~/.config/opsl/lxr/` with other
+gestures replaces it.
 
 ### Buttons on every screen
 
@@ -583,7 +591,10 @@ The tests drive the app without a screen or a device: the engine bridge (command
 view, saving, a session's round trip, every sound parameter on a page), the buttons
 through to the instrument, projects (save, load, rename, delete, the starter set), every
 screen drawn headless (`lxr --shots DIR`), the refusal to start without its typefaces,
-the ABOUT QR, and this manual (`lxr-docs`, below).
+the ABOUT QR, that no surface driver or device name is in `sndstation/`, the app against a
+stand-in for `opsld` (`lxr-link`), and this manual (`lxr-docs`, below). With an opsl
+checkout, `-DLXR_OPSL_DIR=...` adds `lxr-opsld-e2e`: the real service with fake surfaces,
+a pad turning a step.
 
 ### The pictures
 
